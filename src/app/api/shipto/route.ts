@@ -1,5 +1,6 @@
 import clientPromise from "@/lib/mongodb"
 import { NextResponse } from "next/server"
+import { escapeRegex } from "@/lib/query-text"
 
 export async function GET(req: Request) {
   try {
@@ -48,11 +49,11 @@ export async function GET(req: Request) {
 
     // text search
     if (province) {
-      filter["จังหวัด"] = { $regex: province.trim(), $options: "i" }
+      filter["จังหวัด"] = { $regex: escapeRegex(province.trim()), $options: "i" }
     }
 
     if (name) {
-      filter["ชื่อ"] = { $regex: name.trim(), $options: "i" }
+      filter["ชื่อ"] = { $regex: escapeRegex(name.trim()), $options: "i" }
     }
 
     // boolean

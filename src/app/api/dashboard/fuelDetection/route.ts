@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
 import clientPromise from "@/lib/mongodb"
 import { withLegacyDecision } from "@/lib/fuel-decision"
+import { bkkMonthRange, bkkYearRange, escapeRegex } from "@/lib/query-text"
 
 
 export async function GET(request: Request) {
@@ -24,36 +25,16 @@ export async function GET(request: Request) {
     const db = client.db("analytics")
     const col = db.collection("fuel_drop_reviews")
 
-    let dateQueries = []
-
-    console.log(" months:", months);
-    
-    if (months.length > 0) {
-      for (const year of years) {
-        for (const month of months) {
-          const startDate = new Date(year, month - 1, 1, 0, 0, 0, 0)
-          const endDate = new Date(year, month, 0, 23, 59, 59, 999)
-          dateQueries.push({
-            created_at: {
-              $gte: startDate,
-              $lte: endDate
-            }
-          })
-        }
-      }
-    } else {
-      dateQueries = years.map(year => ({
-        created_at: {
-          $gte: new Date(`${year}-01-01T00:00:00.000Z`),
-          $lte: new Date(`${year}-12-31T23:59:59.999Z`)
-        }
-      }))
-    }
+    // ขอบเดือน/ปีตามเวลาไทย (server รันเป็น UTC — new Date(y, m, 1) จะได้ขอบแบบ UTC)
+    const dateQueries =
+      months.length > 0
+        ? years.flatMap((year) => months.map((month) => ({ created_at: bkkMonthRange(year, month) })))
+        : years.map((year) => ({ created_at: bkkYearRange(year) }))
 
     const data = await col
       .find({
         $or: dateQueries,
-        plate: plate ? { $regex: plate, $options: "i" } : { $exists: true },
+        plate: plate ? { $regex: escapeRegex(plate.trim()), $options: "i" } : { $exists: true },
       })
       .sort({ created_at: -1 })
       .toArray()

@@ -1,5 +1,6 @@
 import clientPromise from "@/lib/mongodb"
 import { NextResponse } from "next/server"
+import { escapeRegex } from "@/lib/query-text"
 
 function formatDate(d: Date) {
   const dd = String(d.getDate()).padStart(2, "0")
@@ -27,7 +28,7 @@ export async function GET(req: Request) {
     // 🚚 plate
     // ================================
     if (plate) {
-      filter["ทะเบียนหัว"] = { $regex: plate.trim(), $options: "i" }
+      filter["ทะเบียนหัว"] = { $regex: escapeRegex(plate.trim()), $options: "i" }
     }
 
     // ================================
@@ -60,10 +61,10 @@ export async function GET(req: Request) {
     // ================================
     if (keyword) {
       filter["$or"] = [
-        { LDT: { $regex: keyword, $options: "i" } },
-        { "ทะเบียนหัว": { $regex: keyword, $options: "i" } },
-        { "แพล้นท์": { $regex: keyword, $options: "i" } },
-        { "บริการ": { $regex: keyword, $options: "i" } }
+        { LDT: { $regex: escapeRegex(keyword), $options: "i" } },
+        { "ทะเบียนหัว": { $regex: escapeRegex(keyword), $options: "i" } },
+        { "แพล้นท์": { $regex: escapeRegex(keyword), $options: "i" } },
+        { "บริการ": { $regex: escapeRegex(keyword), $options: "i" } }
       ]
     }
 

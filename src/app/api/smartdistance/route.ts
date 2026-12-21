@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server"
 import clientPromise from "@/lib/mongodb"
+import { escapeRegex } from "@/lib/query-text"
 
 export async function GET(request: Request) {
   try {
@@ -22,9 +23,9 @@ export async function GET(request: Request) {
     ---------------------------------- */
     if (year && month) {
       const mm = month.padStart(2, "0")
-      query.TicketCreateAt = { $regex: `^${year}-${mm}` }
+      query.TicketCreateAt = { $regex: `^${escapeRegex(year)}-${escapeRegex(mm)}` }
     } else if (year) {
-      query.TicketCreateAt = { $regex: `^${year}` }
+      query.TicketCreateAt = { $regex: `^${escapeRegex(year)}` }
     }
 
     /* ---------------------------------
@@ -32,8 +33,8 @@ export async function GET(request: Request) {
     ---------------------------------- */
     if (search && search.trim() !== "") {
       query.$or = [
-        { TicketNo: { $regex: search, $options: "i" } },
-        { TruckPlateNo: { $regex: search, $options: "i" } },
+        { TicketNo: { $regex: escapeRegex(search.trim()), $options: "i" } },
+        { TruckPlateNo: { $regex: escapeRegex(search.trim()), $options: "i" } },
       ]
     }
 

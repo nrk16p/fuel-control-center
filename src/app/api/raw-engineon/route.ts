@@ -1,5 +1,6 @@
 import clientPromise from "@/lib/mongodb"
 import { NextResponse } from "next/server"
+import { escapeRegex } from "@/lib/query-text"
 
 export async function GET(req: Request) {
   try {
@@ -20,7 +21,7 @@ export async function GET(req: Request) {
     const baseId = id.replace(/_d\d+$/, "")
 
     // ✅ Regex pattern to match both formats: _1, _2, etc.
-    const pattern = new RegExp(`^${baseId}(_\\d+)?$`, "i")
+    const pattern = new RegExp(`^${escapeRegex(baseId)}(_\\d+)?$`, "i")
 
     /**
      * ✅ The MongoDB Node driver’s `Filter` type is too strict for RegExp,

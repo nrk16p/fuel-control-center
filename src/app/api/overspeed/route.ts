@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server"
 import clientPromise from "@/lib/mongodb"
+import { bkkMonthRange, bkkYearRange } from "@/lib/query-text"
 
 /**
  * Convert UTC datetime -> Bangkok time (UTC+7)
@@ -14,7 +15,7 @@ function dateOnly(d: Date) {
 }
 
 function timeOnly(d: Date) {
-  return d.toTimeString().slice(0, 8) // HH:mm:ss
+  return d.toISOString().slice(11, 19) // HH:mm:ss (d เลื่อนเป็นเวลาไทยแล้ว — อ่านแบบ UTC ไม่ขึ้นกับ TZ ของเครื่อง)
 }
 
 export async function GET(request: Request) {
@@ -35,20 +36,13 @@ export async function GET(request: Request) {
 
     const query: any = {}
 
-    // --------------------------------------------------
-    // 🔍 Filter by UTC datetime (CORRECT WAY)
-    // --------------------------------------------------
+    // ขอบเดือน/ปีตามเวลาไทย — start_datetime เก็บเป็น UTC (00:00–06:59 ไทยวันที่ 1 = วันก่อนใน UTC)
     if (year && month) {
-      const startDate = new Date(Date.UTC(year, month - 1, 1, 0, 0, 0, 0))
-      const endDate = new Date(Date.UTC(year, month, 0, 23, 59, 59, 999))
-      query.start_datetime = { $gte: startDate, $lte: endDate }
+      query.start_datetime = bkkMonthRange(year, month)
     } else if (year && !month) {
-      query.start_datetime = {
-        $gte: new Date(Date.UTC(year, 0, 1, 0, 0, 0, 0)),
-        $lte: new Date(Date.UTC(year, 11, 31, 23, 59, 59, 999)),
-      }
+      query.start_datetime = bkkYearRange(year)
     } else if (!year && month) {
-      query.$expr = { $eq: [{ $month: "$start_datetime" }, month] }
+      query.$expr = { $eq: [{ $month: { date: "$start_datetime", timezone: "Asia/Bangkok" } }, month] }
     }
 
     // --------------------------------------------------
@@ -95,8 +89,8 @@ export async function GET(request: Request) {
         end_time: timeOnly(endBkk),
 
         // ✅ month/year (BKK based)
-        month: startBkk.getMonth() + 1,
-        year: startBkk.getFullYear(),
+        month: startBkk.getUTCMonth() + 1,
+        year: startBkk.getUTCFullYear(),
       }
     })
 

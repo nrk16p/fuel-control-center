@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
 import { withLegacyDecision } from "@/lib/fuel-decision"
 import clientPromise from "@/lib/mongodb"
+import { requireUser } from "@/lib/api-guard"
 
 type Decision =
   | "reviewed_ok"
@@ -51,6 +52,8 @@ export async function GET(request: Request) {
    POST: Create review (DB-first on timestamp + business values)
 ============================================================ */
 export async function POST(request: Request) {
+  const user = await requireUser()
+  if (!("email" in user)) return user
   try {
     const body = await request.json()
 
@@ -73,7 +76,8 @@ export async function POST(request: Request) {
 
     const decision: Decision = body.decision || "reviewed_ok"
     const note: string = (body.note || "").trim()
-    const reviewer: string = (body.reviewer || "ops").trim()
+    // ผู้บันทึก = บัญชีที่ล็อกอิน (เดิมหน้าเว็บส่ง "fuel team" ตายตัว)
+    const reviewer: string = user.email
 
     const revisionOf: string | null = body.revisionOf || null
 

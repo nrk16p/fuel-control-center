@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server"
 import clientPromise from "@/lib/mongodb"
+import { escapeRegex } from "@/lib/query-text"
 
 
 export async function GET(request: Request) {
@@ -23,7 +24,7 @@ export async function GET(request: Request) {
     const data = await col
       .find({
         year: { $in: years },
-        plateh: plate ? { $regex: plate, $options: "i" } : { $exists: true },
+        plateh: plate ? { $regex: escapeRegex(plate.trim()), $options: "i" } : { $exists: true },
       })
       .sort({ year: -1, month: -1, driver: 1 })
       .toArray()

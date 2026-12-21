@@ -70,7 +70,7 @@ async function status(type: string, jobId: string): Promise<PipelineStatus> {
 
   // not running, no fresh job log — either still spawning or it died before logging
   if (Date.now() - triggeredAt > START_GRACE_MS) {
-    return { status: "failed", error: "Pipeline did not start (no job log) — check api-ncac logs" }
+    return { status: "failed", error: "งานไม่เริ่มภายใน 1 นาที — ดูที่หน้างานอัตโนมัติของ backend" }
   }
   return { status: "running" }
 }

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
 import clientPromise from "@/lib/mongodb"
 import { ObjectId } from "mongodb"
+import { requireUser } from "@/lib/api-guard"
 
 /* ============================================================================
    GET – list plants (optional filter by client)
@@ -36,6 +37,8 @@ export async function GET(request: Request) {
    POST /api/plants
 ============================================================================ */
 export async function POST(request: Request) {
+  const user = await requireUser()
+  if (!("email" in user)) return user
   try {
     const body = await request.json()
     const { client, plant_code, Latitude, Longitude } = body
@@ -81,6 +84,8 @@ export async function POST(request: Request) {
    PUT /api/plants
 ============================================================================ */
 export async function PUT(request: Request) {
+  const user = await requireUser()
+  if (!("email" in user)) return user
   try {
     const body = await request.json()
     const { _id, client, plant_code, Latitude, Longitude } = body
@@ -129,6 +134,8 @@ export async function PUT(request: Request) {
    DELETE /api/plants?id=xxxx
 ============================================================================ */
 export async function DELETE(request: Request) {
+  const user = await requireUser()
+  if (!("email" in user)) return user
   try {
     const { searchParams } = new URL(request.url)
     const id = searchParams.get("id")

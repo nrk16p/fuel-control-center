@@ -1,5 +1,6 @@
 import clientPromise from "@/lib/mongodb"
 import { NextResponse } from "next/server"
+import { escapeRegex } from "@/lib/query-text"
 
 export async function GET(req: Request) {
   try {
@@ -27,7 +28,7 @@ export async function GET(req: Request) {
     const filter: any = {}
 
     if (plate) {
-      filter["ทะเบียน"] = { $regex: plate, $options: "i" }
+      filter["ทะเบียน"] = { $regex: escapeRegex(plate), $options: "i" }
     }
 
     if (branch) {
@@ -39,15 +40,15 @@ export async function GET(req: Request) {
     }
 
     if (project) {
-      filter["โปรเจค"] = { $regex: project, $options: "i" }
+      filter["โปรเจค"] = { $regex: escapeRegex(project), $options: "i" }
     }
 
     if (keyword) {
       filter["$or"] = [
-        { "ทะเบียน": { $regex: keyword, $options: "i" } },
-        { "ยี่ห้อ": { $regex: keyword, $options: "i" } },
-        { "ประเภทยานพาหนะ": { $regex: keyword, $options: "i" } },
-        { "โปรเจค": { $regex: keyword, $options: "i" } }
+        { "ทะเบียน": { $regex: escapeRegex(keyword), $options: "i" } },
+        { "ยี่ห้อ": { $regex: escapeRegex(keyword), $options: "i" } },
+        { "ประเภทยานพาหนะ": { $regex: escapeRegex(keyword), $options: "i" } },
+        { "โปรเจค": { $regex: escapeRegex(keyword), $options: "i" } }
       ]
     }
 

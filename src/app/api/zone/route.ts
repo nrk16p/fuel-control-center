@@ -1,5 +1,6 @@
 import clientPromise from "@/lib/mongodb"
 import { NextResponse } from "next/server"
+import { escapeRegex } from "@/lib/query-text"
 
 export async function GET(req: Request) {
   try {
@@ -29,7 +30,7 @@ export async function GET(req: Request) {
     }
 
     if (status) {
-      filter["สถานะการขาย"] = { $regex: status, $options: "i" }
+      filter["สถานะการขาย"] = { $regex: escapeRegex(status), $options: "i" }
     }
 
     if (clientName) {
