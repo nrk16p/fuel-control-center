@@ -25,9 +25,14 @@ function FuelDetectionTabs() {
     <div className="mx-auto max-w-7xl space-y-4 p-4 lg:p-6">
       <header className="flex flex-wrap items-end justify-between gap-3">
         <h1 className="font-display text-2xl font-semibold text-ink">⛽ Fuel Detection</h1>
-        <Link href="/fueldetection/legacy" className="text-[13px] text-muted-ink underline underline-offset-2">
-          มุมมองเดิม (ชั่วคราว)
-        </Link>
+        <div className="flex gap-4">
+          <Link href="/fuel-status" className="text-[13px] text-forest underline underline-offset-2">
+            เช็กกราฟรถที่วิ่ง
+          </Link>
+          <Link href="/fueldetection/legacy" className="text-[13px] text-muted-ink underline underline-offset-2">
+            มุมมองเดิม (ชั่วคราว)
+          </Link>
+        </div>
       </header>
       <nav role="tablist" aria-label="มุมมอง" className="flex gap-2 overflow-x-auto">
         {TABS.map((t) => (

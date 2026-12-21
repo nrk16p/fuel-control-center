@@ -17,6 +17,7 @@ import {
   Menu,
   RefreshCw,
   Route,
+  ScanSearch,
   Users,
   X,
   type LucideIcon,
@@ -36,6 +37,7 @@ const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
     title: "OPERATIONS",
     items: [
       { label: "Fuel Detection", href: "/fueldetection", icon: Droplet },
+      { label: "เช็กกราฟรถวิ่ง", href: "/fuel-status", icon: ScanSearch },
       { label: "Engine-On", href: "/engineon", icon: Flame },
       { label: "OverSpeed", href: "/overspeed", icon: Gauge },
       { label: "SmartDistance", href: "/smartdistance", icon: Route },
