@@ -35,7 +35,8 @@ export type StatusRow = {
 export type StatusCheck = {
   date: string
   atms: { rows: number; usual: number; partial: boolean }
-  gps: { docs: number }
+  /** จำนวนเอกสารกราฟของวันนั้น แยกแหล่ง: 0 = แหล่งนั้นไม่เข้าทั้งวัน */
+  gps: { docs: number; besttech: number; terminus: number }
   counts: Record<StatusFlag | "ok", number>
   rows: StatusRow[]
 }
@@ -49,7 +50,7 @@ export const FLAG_LABEL: Record<StatusFlag | "ok", string> = {
   working_no_graph: "ลงวิ่งงาน ไม่มีกราฟ",
   working_bad_sensor: "ลงวิ่งงาน เซนเซอร์เสีย",
   no_atms_status: "ไม่มีสถานะใน ATMS",
-  no_fuel_box: "ไม่มีเซนเซอร์น้ำมัน",
+  no_fuel_box: "ไม่เคยมีค่าน้ำมัน 14 วัน",
   ok: "ปกติ",
 }
 

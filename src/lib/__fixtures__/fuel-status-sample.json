@@ -1,7 +1,7 @@
 {
   "date": "2026-10-05",
   "atms": { "rows": 588, "usual": 604, "partial": false },
-  "gps": { "docs": 553 },
+  "gps": { "docs": 139, "besttech": 139, "terminus": 0 },
   "counts": { "working_no_graph": 2, "working_bad_sensor": 2, "no_atms_status": 1, "no_fuel_box": 1, "ok": 2 },
   "rows": [
     {
@@ -41,7 +41,7 @@
       "plate_key": "71-2290", "plate": "71-2290", "truck_code": "ME009", "fleet": "Asia", "plant": "รัชดา2",
       "atms": { "code": "A", "label": "ทำงานปกติ", "raw": "A" },
       "gps": [],
-      "moved_km": 0, "flag": "no_fuel_box", "reason": "ATMS ลง A ทำงานปกติ ไม่เคยมีค่าน้ำมันใน 30 วันก่อน (ไม่มีเอกสาร GPS)"
+      "moved_km": 0, "flag": "no_fuel_box", "reason": "ATMS ลง A ทำงานปกติ ไม่เคยมีค่าน้ำมันใน 14 วันก่อน (ไม่มีเอกสาร GPS)"
     },
     {
       "plate_key": "71-8635", "plate": "สบ.71-8635", "truck_code": "ME152", "fleet": "Asia", "plant": "รัชดา1",
