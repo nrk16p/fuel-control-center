@@ -53,6 +53,9 @@ type Tab = (typeof TABS)[number]["key"]
 
 /* ---------------- Page ---------------- */
 
+/** 12 รอบ × 5 วินาที = เช็กสถานะไม่ได้ 1 นาทีติด */
+const MAX_POLL_ERRORS = 12
+
 export default function PipelinePage() {
   const [health, setHealth] = useState<any>(null)
   const [tab, setTab] = useState<Tab>("etl")
@@ -68,6 +71,10 @@ export default function PipelinePage() {
   const [openEtlJobs, setOpenEtlJobs] = useState(false)
 
   const pollingRef = useRef<ReturnType<typeof setInterval> | null>(null)
+  // งานที่กำลังสั่งเริ่ม (รอ run() ตอบ) — กันกดคิวงานอื่นระหว่างนั้นแล้วงานเดิมถูกยิงซ้ำ
+  const startingRef = useRef<string | null>(null)
+  // เช็กสถานะไม่ได้ติดกันกี่รอบ — เกิน MAX_POLL_ERRORS ให้งานนั้นล้ม คิวจะได้ไม่ค้างตลอดไป
+  const pollErrorsRef = useRef(0)
 
   const runningJob = useMemo(() => jobs.find((j) => j.status === "running"), [jobs])
   // bumps when a queued run ends → Jobs tab cards reload their last runs
@@ -103,8 +110,10 @@ export default function PipelinePage() {
   useEffect(() => {
     if (runningJob) return
     if (queue.length === 0) return
+    if (startingRef.current) return
 
     const next = queue[0]
+    startingRef.current = next.localId
 
     ;(async () => {
       try {
@@ -158,6 +167,8 @@ export default function PipelinePage() {
           )
         )
         setQueue((q) => q.slice(1))
+      } finally {
+        startingRef.current = null
       }
     })()
   }, [queue, runningJob])
@@ -168,10 +179,12 @@ export default function PipelinePage() {
     if (!runningJob || !runningJob.jobId) return
 
     if (pollingRef.current) clearInterval(pollingRef.current)
+    pollErrorsRef.current = 0
 
     pollingRef.current = setInterval(async () => {
       try {
         const res = await pipelineStatus(runningJob.type, runningJob.jobId!)
+        pollErrorsRef.current = 0
 
         if (res.status === "success" || res.status === "failed") {
           setJobs((prev) =>
@@ -188,7 +201,23 @@ export default function PipelinePage() {
           )
         }
       } catch (e: any) {
-        // ถ้า status endpoint พังซักพัก ไม่ต้องล้ม job ทันที แค่ปล่อยให้ poll รอบถัดไป
+        // status endpoint พังซักพักไม่เป็นไร รอรอบถัดไป แต่ถ้าพังติดกันนานเกินไป ให้งานนี้ล้ม
+        // ไม่งั้นงานค้าง "running" ตลอด และงานที่เหลือในคิวไม่ได้เริ่มจนกว่าจะรีเฟรชหน้า
+        pollErrorsRef.current += 1
+        if (pollErrorsRef.current >= MAX_POLL_ERRORS) {
+          setJobs((prev) =>
+            prev.map((j) =>
+              j.localId === runningJob.localId
+                ? {
+                    ...j,
+                    status: "failed",
+                    finishedAt: new Date().toISOString(),
+                    message: `เช็กสถานะไม่ได้ติดกัน ${MAX_POLL_ERRORS} ครั้ง (${e?.message ?? "error"}) งานอาจยังวิ่งอยู่ ดูผลใน ETL Jobs`,
+                  }
+                : j
+            )
+          )
+        }
       }
     }, 5000)
 

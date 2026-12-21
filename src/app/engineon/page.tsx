@@ -6,6 +6,7 @@ import { EngineOnFilters } from "@/components/engineon/EngineOnFilters"
 import type { EngineTripSummary, SortKey } from "@/components/engineon/types"
 import { exportEngineOnExcel } from "@/lib/exportEngineOnExcel"
 import { dayKey, rangeFor, rowProvider, type ProviderPayload } from "@/lib/gps-provider"
+import { errorText, fetchList } from "@/lib/fetch-list"
 
 /* -------------------------------------------------
    🔹 Current month / year (DEFAULT)
@@ -17,6 +18,7 @@ const currentYear = now.getFullYear()
 export default function EngineOnPage() {
   const [data, setData] = useState<EngineTripSummary[]>([])
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState<string | null>(null)
 
   /* -------------------------------------------------
      🔍 Filters (DEFAULT = current month/year)
@@ -43,13 +45,11 @@ export default function EngineOnPage() {
      Fetch data
   ------------------------------------------------- */
   useEffect(() => {
-    fetch("/api/engineon/summary")
-      .then((r) => r.json())
-      .then((d: EngineTripSummary[]) => {
-        setData(d)
-        setLoading(false)
-      })
-      .catch(() => setLoading(false))
+    const controller = new AbortController()
+    fetchList<EngineTripSummary>("/api/engineon/summary", { signal: controller.signal })
+      .then((d) => { setData(d); setLoadError(null); setLoading(false) })
+      .catch((err) => { const msg = errorText(err); if (msg === null) return; setLoadError(msg); setLoading(false) })
+    return () => controller.abort()
   }, [])
 
   /* -------------------------------------------------
@@ -239,6 +239,9 @@ export default function EngineOnPage() {
       />
 
       {/* Table */}
+{loadError && (
+        <div role="alert" className="mb-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{loadError}</div>
+      )}
       {loading ? (
         <div className="text-gray-500">Loading...</div>
       ) : (

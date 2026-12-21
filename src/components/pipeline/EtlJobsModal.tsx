@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react"
 import dayjs from "dayjs"
 import { Button } from "@/components/ui/button"
+import { errorText, fetchList } from "@/lib/fetch-list"
 
 interface EtlJob {
   _id: string
@@ -26,14 +27,16 @@ export default function EtlJobsModal({
 }) {
   const [jobs, setJobs] = useState<EtlJob[]>([])
   const [loading, setLoading] = useState(false)
+  const [loadError, setLoadError] = useState<string | null>(null)
 
   useEffect(() => {
     if (!open) return
 
     setLoading(true)
-    fetch("/api/etl_jobs")
-      .then((r) => r.json())
+    setLoadError(null)
+    fetchList<EtlJob>("/api/etl_jobs")
       .then(setJobs)
+      .catch((err) => { setJobs([]); setLoadError(errorText(err)) })
       .finally(() => setLoading(false))
   }, [open])
 
@@ -52,6 +55,7 @@ export default function EtlJobsModal({
 
         {/* Body */}
         <div className="p-4 max-h-[70vh] overflow-auto">
+          {loadError && <p role="alert" className="mb-3 text-sm text-red-700">{loadError}</p>}
           {loading ? (
             <div className="text-gray-500">Loading...</div>
           ) : (

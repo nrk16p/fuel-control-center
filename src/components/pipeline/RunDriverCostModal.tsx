@@ -3,6 +3,7 @@
 import { useState } from "react"
 import BaseRunModal from "./BaseRunModal"
 import { runDriverCost } from "@/lib/etlApi"
+import { thaiDateKey } from "@/lib/thai-time"
 
 interface Props {
   open: boolean
@@ -11,12 +12,13 @@ interface Props {
 }
 
 export default function RunDriverCostModal({ open, onClose, onQueue }: Props) {
-  const [year, setYear] = useState("2025")
-  const [month, setMonth] = useState("12")
+  // ค่าเริ่มต้น = เดือนปัจจุบันตามเวลาไทย (เดิมตายตัว 12/2025 กด Run เร็ว ๆ แล้วไปรันของปีที่แล้ว)
+  const [year, setYear] = useState(() => thaiDateKey(Date.now()).slice(0, 4))
+  const [month, setMonth] = useState(() => String(Number(thaiDateKey(Date.now()).slice(5, 7))))
 
   const handleQueue = () => {
-    if (!year || !month) {
-      alert("❗ Please fill year & month")
+    if (!/^20\d{2}$/.test(year) || !/^(1[0-2]|[1-9])$/.test(month)) {
+      alert("❗ ปีต้องเป็น ค.ศ. 4 หลัก (เช่น 2026) และเดือน 1–12")
       return
     }
 

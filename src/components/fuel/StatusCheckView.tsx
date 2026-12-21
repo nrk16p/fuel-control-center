@@ -112,23 +112,23 @@ export function StatusCheckView() {
         </div>
       </header>
 
-      {data.data?.atms.partial && (
+      {!data.loading && data.data?.atms.partial && (
         <p
           role="status"
           className="rounded-[14px] bg-butter/40 px-4 py-2 text-[13px] text-ink"
         >
-          ATMS วันนี้มี {data.data.atms.rows} แถว ปกติราว {data.data.atms.usual} แถว
+          ATMS วันนั้นมี {data.data.atms.rows} แถว ปกติราว {data.data.atms.usual} แถว
           อาจยังกรอกสถานะไม่ครบ ป้าย &ldquo;ไม่มีสถานะใน ATMS&rdquo; จะเยอะเกินจริง
         </p>
       )}
-      {data.data && data.data.gps.docs === 0 && (
+      {!data.loading && data.data && data.data.gps.docs === 0 && (
         <p role="status" className="rounded-[14px] bg-butter/40 px-4 py-2 text-[13px] text-ink">
-          กราฟน้ำมันของวันนี้ยังไม่เข้า (งานดึงกราฟรันตอนตีสี่ครึ่ง) ทุกคันที่ลงวิ่งงานจะขึ้นว่าไม่มีกราฟ
+          วันนั้นยังไม่มีกราฟน้ำมันเข้ามา (งานดึงกราฟรันตอนตีสี่ครึ่งของวันถัดไป) ทุกคันที่ลงวิ่งงานจะขึ้นว่าไม่มีกราฟ
         </p>
       )}
-      {data.data && data.data.gps.docs > 0 && (["besttech", "terminus"] as const).some((s) => data.data?.gps[s] === 0) && (
+      {!data.loading && data.data && data.data.gps.docs > 0 && (["besttech", "terminus"] as const).some((s) => data.data?.gps[s] === 0) && (
         <p role="status" className="rounded-[14px] bg-clay/10 px-4 py-2 text-[13px] text-clay">
-          วันนี้ไม่มีกราฟจาก {(["besttech", "terminus"] as const).filter((s) => data.data?.gps[s] === 0).map((s) => SOURCE_LABEL[s]).join(" และ ")} เลยทั้งวัน
+          วันนั้นไม่มีกราฟจาก {(["besttech", "terminus"] as const).filter((s) => data.data?.gps[s] === 0).map((s) => SOURCE_LABEL[s]).join(" และ ")} เลยทั้งวัน
           รถที่ใช้กล่องนี้จะไปอยู่ในกลุ่ม &ldquo;ไม่เคยมีค่าน้ำมัน&rdquo; เพราะระบบไม่ได้รับกราฟ ไม่ใช่เพราะรถไม่มีเซนเซอร์
         </p>
       )}
@@ -177,7 +177,7 @@ export function StatusCheckView() {
           </label>
         </div>
 
-        {data.loading && !data.data ? (
+        {data.loading ? (
           <div className="h-60 animate-pulse rounded-[14px] bg-line" />
         ) : (
           <div>

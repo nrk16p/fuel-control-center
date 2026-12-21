@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useMemo, useState } from "react"
+import { errorText, fetchList } from "@/lib/fetch-list"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import {
@@ -42,6 +43,7 @@ export default function PlantsClient() {
 
   // 📄 pagination
   const [page, setPage] = useState(1)
+  const [loadError, setLoadError] = useState<string | null>(null)
 
   // 📝 form
   const [form, setForm] = useState({
@@ -53,9 +55,12 @@ export default function PlantsClient() {
 
   /* ================= Fetch ================= */
   const loadPlants = async () => {
-    const res = await fetch("/api/plants")
-    const json = await res.json()
-    setPlants(json)
+    try {
+      setPlants(await fetchList<Plant>("/api/plants"))
+      setLoadError(null)
+    } catch (err) {
+      setLoadError(errorText(err))
+    }
   }
 
   useEffect(() => {
@@ -78,15 +83,19 @@ export default function PlantsClient() {
   }, [plants])
 
   /* ================= Filter ================= */
-  const filteredPlants = useMemo(() => {
+  // กลับหน้า 1 เมื่อเปลี่ยนคำค้นหรือลูกค้า (เดิมเรียก setPage ระหว่าง render)
+  useEffect(() => {
     setPage(1)
+  }, [search, clientFilter])
+
+  const filteredPlants = useMemo(() => {
     return plants.filter((p) => {
       const matchClient =
         clientFilter === "all" || p.client === clientFilter
 
       const matchSearch =
-        p.client.toLowerCase().includes(search.toLowerCase()) ||
-        p.plant_code.toLowerCase().includes(search.toLowerCase())
+        (p.client ?? "").toLowerCase().includes(search.toLowerCase()) ||
+        (p.plant_code ?? "").toLowerCase().includes(search.toLowerCase())
 
       return matchClient && matchSearch
     })
@@ -107,20 +116,36 @@ export default function PlantsClient() {
 
   /* ================= Save ================= */
   const handleSave = async () => {
+    const lat = Number(form.Latitude)
+    const lng = Number(form.Longitude)
+    // ช่องว่างกลายเป็น 0 แล้วแพลนท์ไปโผล่กลางทะเล — ไม่ให้บันทึก
+    if (!form.client.trim() || !form.plant_code.trim()) {
+      alert("กรอกลูกค้าและรหัสแพลนท์ก่อนบันทึก")
+      return
+    }
+    if (form.Latitude.trim() === "" || form.Longitude.trim() === "" || !Number.isFinite(lat) || !Number.isFinite(lng)
+      || lat < 5 || lat > 21 || lng < 97 || lng > 106) {
+      alert("พิกัดไม่ถูกต้อง: Latitude ต้องอยู่ราว 5–21 และ Longitude ราว 97–106 (ในประเทศไทย)")
+      return
+    }
     const payload = {
       client: form.client,
       plant_code: form.plant_code,
-      Latitude: Number(form.Latitude),
-      Longitude: Number(form.Longitude),
+      Latitude: lat,
+      Longitude: lng,
     }
 
-    await fetch("/api/plants", {
+    const res = await fetch("/api/plants", {
       method: editing ? "PUT" : "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(
         editing ? { _id: editing._id, ...payload } : payload
       ),
     })
+    if (!res.ok) {
+      alert(`บันทึกไม่สำเร็จ (${res.status}) ข้อมูลยังไม่ถูกเปลี่ยน`)
+      return
+    }
 
     setOpen(false)
     setEditing(null)
@@ -131,7 +156,8 @@ export default function PlantsClient() {
   /* ================= Delete ================= */
   const handleDelete = async (id: string) => {
     if (!confirm("Delete this plant?")) return
-    await fetch(`/api/plants?id=${id}`, { method: "DELETE" })
+    const res = await fetch(`/api/plants?id=${encodeURIComponent(id)}`, { method: "DELETE" })
+    if (!res.ok) alert(`ลบไม่สำเร็จ (${res.status})`)
     loadPlants()
   }
 
@@ -149,6 +175,9 @@ export default function PlantsClient() {
 
   return (
     <>
+      {loadError && (
+        <div role="alert" className="mb-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{loadError}</div>
+      )}
       {/* 📊 SUMMARY */}
       <div className="flex flex-wrap gap-3 mb-4">
         {Object.entries(summaryByClient).map(([client, count]) => (

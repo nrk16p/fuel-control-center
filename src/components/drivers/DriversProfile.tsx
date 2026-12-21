@@ -1,6 +1,7 @@
 "use client"
 
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
+import { errorText, fetchList } from "@/lib/fetch-list"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import {
@@ -34,6 +35,8 @@ export default function DriverProfile() {
   const thisyear = currentYear
   /* ================= State ================= */
   const [drivers, setDrivers] = useState<Driver[]>([])
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const latestLoad = useRef(0)
   const [open, setOpen] = useState(false)
   const [editing, setEditing] = useState<Driver | null>(null)
   const [activeYear, setActiveYear] = useState(thisyear)
@@ -63,13 +66,18 @@ export default function DriverProfile() {
       year: String(year),
     })
 
-    console.log("Fetching drivers with params:", params.toString())
-
-    const res = await fetch(`/api/drivers?${params.toString()}`)
-    const json = await res.json()
-
-    console.log("drivers:", json)
-    setDrivers(json)
+    // กดเปลี่ยนเดือนเร็ว ๆ: ใช้เฉพาะคำตอบของครั้งล่าสุด ไม่ให้เดือนเก่าทับเดือนใหม่
+    const ticket = ++latestLoad.current
+    try {
+      const rows = await fetchList<Driver>(`/api/drivers?${params.toString()}`)
+      if (ticket !== latestLoad.current) return
+      setDrivers(rows)
+      setLoadError(null)
+    } catch (err) {
+      if (ticket !== latestLoad.current) return
+      setDrivers([])
+      setLoadError(errorText(err))
+    }
   }
  
   useEffect(() => {   
@@ -192,6 +200,9 @@ export default function DriverProfile() {
 
   return (
     <>
+      {loadError && (
+        <div role="alert" className="mb-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{loadError}</div>
+      )}
       <div className="relative flex flex-wrap rounded-lg bg-gray-200 p-1 lg:w-1/2 mb-5 text-sm shadow-sm">
         {years.map((year) => (
           <label key={year} className="flex-1 text-center cursor-pointer">

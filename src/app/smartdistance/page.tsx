@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react"
 import { exportToExcel } from "@/lib/exportToExcel"
+import { errorText, fetchList } from "@/lib/fetch-list"
 import {
   SmartDistanceTable,
   SmartDistanceRow,
@@ -42,6 +43,7 @@ export default function SmartDistancePage() {
   /* ---------------- Data ---------------- */
   const [data, setData] = useState<SmartDistanceRow[]>([])
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState<string | null>(null)
 
   /* ---------------- Filters ---------------- */
   const [search, setSearch] = useState("")
@@ -65,13 +67,11 @@ export default function SmartDistancePage() {
     if (year !== "all") params.append("year", String(year))
     if (month !== "all") params.append("month", String(month))
 
-    fetch(`/api/smartdistance?${params.toString()}`)
-      .then((r) => r.json())
-      .then((d: SmartDistanceRow[]) => {
-        setData(d)
-      })
-      .catch(() => setData([]))
-      .finally(() => setLoading(false))
+    const controller = new AbortController()
+    fetchList<SmartDistanceRow>(`/api/smartdistance?${params.toString()}`, { signal: controller.signal })
+      .then((d) => { setData(d); setLoadError(null); setLoading(false) })
+      .catch((err) => { const msg = errorText(err); if (msg === null) return; setData([]); setLoadError(msg); setLoading(false) })
+    return () => controller.abort()
   }, [year, month])
 
   /* -------------------------------------------------
@@ -187,6 +187,9 @@ export default function SmartDistancePage() {
       />
 
       {/* ================= Table ================= */}
+{loadError && (
+        <div role="alert" className="mb-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{loadError}</div>
+      )}
       {loading ? (
         <div className="text-gray-500">
           Loading smart distance…

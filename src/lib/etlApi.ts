@@ -50,6 +50,7 @@ async function status(type: string, jobId: string): Promise<PipelineStatus> {
   const triggeredAt = Number(jobId.split(":").pop()) || 0
 
   const res = await fetch(`/api/pipeline/${type}`, { cache: "no-store" })
+  if (!res.ok) throw new Error(`status ${res.status}`)
   const data = await res.json()
 
   if (data?.running) return { status: "running" }

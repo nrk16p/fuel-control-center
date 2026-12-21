@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { thaiDateKey } from "@/lib/thai-time"
 import { AlertCircle, Droplets,Clock, ClipboardCheck } from "lucide-react";
 import {  Bar, Doughnut } from 'react-chartjs-2'
 import {
@@ -48,7 +49,8 @@ const CalendarHeatmap = ({ data, selectedMonths }: { data: any[]; selectedMonths
 
     data.forEach((item: any) => {
         if (item.created_at) {
-            const date = new Date(item.created_at).toISOString().split('T')[0];
+            // วันไทย ไม่ใช่วัน UTC: รีวิวตอน 00:00–06:59 เคยไปลงช่องเมื่อวาน
+            const date = thaiDateKey(new Date(item.created_at).getTime());
             if (!activityByDate[date]) {
                 activityByDate[date] = { count: 0, items: [] };
             }
@@ -167,7 +169,8 @@ const CalendarHeatmap = ({ data, selectedMonths }: { data: any[]; selectedMonths
                                                 if (!date) {
                                                     return <div key={dayIdx} className="w-4 h-4" />;
                                                 }
-                                                const dateStr = date.toISOString().split('T')[0];
+                                                // ช่องปฏิทินเป็นเที่ยงคืนตามเครื่อง: ใช้ปี/เดือน/วันตรง ๆ (toISOString เลื่อนไปวันก่อนในเวลาไทย)
+                                                const dateStr = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
                                                 const activity = activityByDate[dateStr];
                                                 const count = activity?.count || 0;
                                                 const intensity = getIntensity(count);

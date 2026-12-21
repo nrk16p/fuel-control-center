@@ -5,6 +5,7 @@ import { OverspeedFilters } from "@/components/overspeed/OverspeedFilter"
 import type { Overspeed, SortKey } from "@/components/overspeed/types"
 import { OverspeedTable } from "@/components/overspeed/OverspeedTable"
 import { exportOverSpeedExcel } from "@/lib/exportOverSpeedExcel"
+import { errorText, fetchList } from "@/lib/fetch-list"
 
 /* -------------------------------------------------
    🔹 Current month / year (DEFAULT)
@@ -16,6 +17,7 @@ const currentYear = now.getFullYear()
 export default function OverspeedPage() {
   const [data, setData] = useState<Overspeed[]>([])
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState<string | null>(null)
 
   /* -------------------------------------------------
      🔍 Filters (DEFAULT = current month/year)
@@ -47,13 +49,11 @@ export default function OverspeedPage() {
     if (year !== "all") params.append("year", String(year))
     if (month !== "all") params.append("month", String(month))
     const url = `/api/overspeed?${params.toString()}`
-    fetch(url)
-      .then((r) => r.json())
-      .then((d: Overspeed[]) => {
-        setData(d)
-        setLoading(false)
-      })
-      .catch(() => setLoading(false))
+    const controller = new AbortController()
+    fetchList<Overspeed>(url, { signal: controller.signal })
+      .then((d) => { setData(d); setLoadError(null); setLoading(false) })
+      .catch((err) => { const msg = errorText(err); if (msg === null) return; setData([]); setLoadError(msg); setLoading(false) })
+    return () => controller.abort()
   }, [month, year])
 
   /* -------------------------------------------------
@@ -78,7 +78,7 @@ export default function OverspeedPage() {
     if (q) {
       temp = temp.filter(
         (d) =>
-          d.vehicle.toLowerCase().includes(q)
+          (d.vehicle ?? "").toLowerCase().includes(q)
       )
     }
     if (month !== "all") {
@@ -91,6 +91,11 @@ export default function OverspeedPage() {
 
     return temp
   }, [data, search, version, month, year])
+
+  // กลับหน้า 1 ทุกครั้งที่เปลี่ยน filter — กันค้างอยู่หน้าที่ไม่มีข้อมูล
+  useEffect(() => {
+    setPage(1)
+  }, [search, version, month, year])
 
   /* -------------------------------------------------
      Sorting
@@ -187,6 +192,9 @@ export default function OverspeedPage() {
       />
 
       {/* Table */}
+{loadError && (
+        <div role="alert" className="mb-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{loadError}</div>
+      )}
       {loading ? (
         <div className="text-gray-500">Loading...</div>
       ) : (
