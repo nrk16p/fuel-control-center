@@ -4,6 +4,7 @@ import { Suspense, useCallback, useRef, useState } from "react"
 import dynamic from "next/dynamic"
 import { FuelDetectionFilter } from "@/components/fueldetection/filter"
 import type { FuelDetectionData } from "@/lib/types"
+import type { ViewFilter } from "@/components/fueldetection/graph/FuelDetectionGraph"
 
 /* ---------------------------------------
    Types
@@ -57,6 +58,7 @@ export default function FuelDetectionPage() {
   const [data, setData] = useState<FuelDetectionData[]>([])
   const [reviews, setReviews] = useState<ReviewRow[]>([])
   const [loading, setLoading] = useState(false)
+  const [view, setView] = useState<ViewFilter | undefined>(undefined)
   // URL รีวิวของการค้นหาล่าสุด — ใช้โหลดรีวิวใหม่หลังบันทึก
   const lastReviewsUrl = useRef<string | null>(null)
 
@@ -110,18 +112,8 @@ export default function FuelDetectionPage() {
         endDate,
       })
 
-      if (statuses.length > 0) {
-        p1.append("statuses", statuses.join(","))
-      }
-
-      if (movingOnly) {
-        p1.append("movingOnly", "true")
-      }
-
-      // UX: ซ่อน reviewed เฉพาะกรณี user เลือก
-      if (showUnreviewed && !showReviewed) {
-        p1.append("skipReviewed", "true")
-      }
+      // ดึงข้อมูลเต็มเสมอ — ถ้าตัดจุดที่ API ก่อน การตรวจจับจะเห็นช่วงที่ถูกตัดเป็น "GPS หาย"
+      // สถานะรถ / เฉพาะรถวิ่ง / Reviewed-Unreviewed กรองตอนแสดงผลใน FuelDetectionGraph
 
       const fetchDriving = fetch(
         `/api/fuel-detection?${p1.toString()}`,
@@ -175,6 +167,7 @@ export default function FuelDetectionPage() {
 
       setData(drivingJson)
       setReviews(reviewsJson)
+      setView({ statuses, movingOnly, showReviewed, showUnreviewed })
     } catch (err) {
       console.error("Fuel detection fetch error:", err)
       alert("Error fetching data")
@@ -220,6 +213,7 @@ export default function FuelDetectionPage() {
         <FuelDetectionGraph
           data={data}
           reviews={reviews}
+          view={view}
           onReviewSaved={reloadReviews}
         />
       )}

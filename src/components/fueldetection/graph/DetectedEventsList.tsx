@@ -1,6 +1,6 @@
 "use client"
 
-import { memo } from "react"
+import { memo, useEffect, useState } from "react"
 import { fmtThaiDateTime, fmtThaiDay, fmtThaiTime, type DetectOptions, type FuelEvent } from "@/lib/fuel-analysis"
 
 export type DetectedCase = FuelEvent & {
@@ -33,13 +33,45 @@ function fmtDuration(min: number) {
 const inputClass =
   "h-9 w-16 rounded-[10px] border border-line-input bg-surface px-2 text-center text-[14px] text-ink outline-none focus-visible:border-forest focus-visible:ring-2 focus-visible:ring-forest/30"
 
+/** ช่องตัวเลขที่พิมพ์ลบจนว่างได้ — ส่งค่าออกเมื่อเป็นตัวเลขไม่ต่ำกว่า min, ออกจากช่องแล้วกลับเป็นค่าที่ใช้อยู่ */
+function ThresholdInput({
+  id,
+  value,
+  min,
+  step,
+  onCommit,
+}: {
+  id: string
+  value: number
+  min: number
+  step: number
+  onCommit: (v: number) => void
+}) {
+  const [text, setText] = useState(String(value))
+  useEffect(() => setText(String(value)), [value])
+
+  return (
+    <input
+      id={id}
+      type="number"
+      min={min}
+      step={step}
+      value={text}
+      onChange={(e) => {
+        setText(e.target.value)
+        const v = e.target.value.trim() === "" ? NaN : Number(e.target.value)
+        if (Number.isFinite(v) && v >= min) onCommit(v)
+      }}
+      onBlur={() => setText(String(value))}
+      className={inputClass}
+    />
+  )
+}
+
 function DetectedEventsListComponent({ cases, opts, onOptsChange, onSelect }: Props) {
   const pending = cases.filter((c) => c.reviewLabel == null).length
 
-  const setNum = (key: "minDropL" | "maxWindowMin") => (e: React.ChangeEvent<HTMLInputElement>) => {
-    const v = Number(e.target.value)
-    if (Number.isFinite(v) && v > 0) onOptsChange({ ...opts, [key]: v })
-  }
+  const setNum = (key: "minDropL" | "maxWindowMin") => (v: number) => onOptsChange({ ...opts, [key]: v })
 
   return (
     <section className="space-y-3" aria-labelledby="detected-heading">
@@ -57,10 +89,10 @@ function DetectedEventsListComponent({ cases, opts, onOptsChange, onSelect }: Pr
         <fieldset className="flex flex-wrap items-center gap-2 rounded-[14px] bg-mint px-3 py-2 text-[13px] text-forest-dark">
           <legend className="sr-only">เกณฑ์ตรวจจับอัตโนมัติ</legend>
           <label htmlFor="det-min">ลด ≥</label>
-          <input id="det-min" type="number" min={1} step={1} value={opts.minDropL} onChange={setNum("minDropL")} className={inputClass} />
+          <ThresholdInput id="det-min" min={1} step={1} value={opts.minDropL} onCommit={setNum("minDropL")} />
           <span>ลิตร</span>
           <label htmlFor="det-win">ภายใน ≤</label>
-          <input id="det-win" type="number" min={5} step={5} value={opts.maxWindowMin} onChange={setNum("maxWindowMin")} className={inputClass} />
+          <ThresholdInput id="det-win" min={5} step={5} value={opts.maxWindowMin} onCommit={setNum("maxWindowMin")} />
           <span>นาที</span>
           <label className="ml-1 flex items-center gap-1.5">
             <input

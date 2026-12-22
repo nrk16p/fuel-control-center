@@ -34,9 +34,20 @@ export type Decision =
   | "false_positive"
   | "need_follow_up"
 
+/** ตัวกรองการแสดงผล — ใช้กับกราฟ/รายการเท่านั้น การตรวจจับยังใช้ข้อมูลเต็ม */
+export type ViewFilter = {
+  statuses: string[] // ว่าง = ทุกสถานะ
+  movingOnly: boolean
+  showReviewed: boolean
+  showUnreviewed: boolean
+}
+
+const ALL_VIEW: ViewFilter = { statuses: [], movingOnly: false, showReviewed: true, showUnreviewed: true }
+
 interface Props {
   data: FuelDetectionData[]
   reviews: ReviewRow[]
+  view?: ViewFilter
   onReviewSaved?: () => void
 }
 
@@ -72,7 +83,7 @@ const MIN = 60_000
 type Row = FuelDetectionData & { ts: number }
 
 /* ---------- Component ---------- */
-export default function FuelDetectionGraph({ data, reviews, onReviewSaved }: Props) {
+export default function FuelDetectionGraph({ data, reviews, view = ALL_VIEW, onReviewSaved }: Props) {
   /* ---------- Selection State ---------- */
   const [selStart, setSelStart] = useState<number | null>(null)
   const [selEnd, setSelEnd] = useState<number | null>(null)
@@ -122,6 +133,38 @@ export default function FuelDetectionGraph({ data, reviews, onReviewSaved }: Pro
 
   const events = useMemo(() => detectFuelEvents(points, smooth, detectOpts), [points, smooth, detectOpts])
 
+  // รีวิวล่าสุดของแต่ละช่วง — API เรียง created_at ล่าสุดก่อน ตัวที่ถูกรีวิวใหม่ทับแล้วตัดทิ้ง
+  const latestReviews = useMemo(
+    () =>
+      reviews.filter(
+        (r, i) => !reviews.slice(0, i).some((n) => overlap(r.start_ts, r.end_ts, n.start_ts, n.end_ts))
+      ),
+    [reviews]
+  )
+
+  /* ---------- จุดที่แสดงบนกราฟ (กรองสถานะ/ความเร็ว/ช่วงที่รีวิวแล้ว) ---------- */
+  const visibleIdx = useMemo(() => {
+    const out: number[] = []
+    points.forEach((p, i) => {
+      if (view.statuses.length > 0 && !view.statuses.includes(p.status)) return
+      if (view.movingOnly && !(p.speed > 0)) return
+      if (!view.showReviewed && reviews.some((r) => overlap(p.ts, p.ts, r.start_ts, r.end_ts))) return
+      out.push(i)
+    })
+    return out
+  }, [points, reviews, view])
+
+  const chartSeries = useMemo(
+    () => ({
+      ts: visibleIdx.map((i) => series.ts[i]),
+      raw: visibleIdx.map((i) => series.raw[i]),
+      smooth: visibleIdx.map((i) => smooth[i]),
+      speed: visibleIdx.map((i) => series.speed[i]),
+      status: visibleIdx.map((i) => series.status[i]),
+    }),
+    [visibleIdx, series, smooth]
+  )
+
   /* ---------- Selection → timestamps ---------- */
   const selection = useMemo(() => {
     if (selStart == null) return null
@@ -132,7 +175,7 @@ export default function FuelDetectionGraph({ data, reviews, onReviewSaved }: Pro
   const cases = useMemo<DetectedCase[]>(() => {
     return events
       .filter((e) => e.kind !== "refuel")
-      .map((e, i) => {
+      .map((e, i): DetectedCase => {
         // API เรียง created_at ล่าสุดก่อน → ตัวแรกที่ทับคือผลล่าสุด
         const review = reviews.find((r) => overlap(e.startTs, e.endTs, r.start_ts, r.end_ts))
         const selected =
@@ -146,12 +189,13 @@ export default function FuelDetectionGraph({ data, reviews, onReviewSaved }: Pro
           selected,
         }
       })
-  }, [events, reviews, selection])
+      .filter((c) => (c.reviewLabel == null ? view.showUnreviewed : view.showReviewed))
+  }, [events, reviews, selection, view.showReviewed, view.showUnreviewed])
 
   /* ---------- Overlay (วาดทับกราฟ) ---------- */
   const overlay = useMemo(() => {
     const bands: OverlayBand[] = [
-      ...reviews.map((r) => ({
+      ...(view.showReviewed ? latestReviews : []).map((r) => ({
         startTs: r.start_ts,
         endTs: r.end_ts,
         tone: isCleared(r.decision) ? ("forest" as const) : ("clay" as const),
@@ -172,9 +216,10 @@ export default function FuelDetectionGraph({ data, reviews, onReviewSaved }: Pro
       .filter((e) => e.kind === "refuel")
       .map((e) => ({ ts: e.endTs, fuel: smooth[e.endIdx], amount: e.amount }))
     return { bands, markers, refuels, selection }
-  }, [reviews, cases, events, smooth, selection])
+  }, [latestReviews, view.showReviewed, cases, events, smooth, selection])
 
   /* ---------- Selection Handlers ---------- */
+
   const handleSelectIndex = useCallback(
     (idx: number) => {
       if (selStart == null || selEnd != null) {
@@ -189,6 +234,15 @@ export default function FuelDetectionGraph({ data, reviews, onReviewSaved }: Pro
       }
     },
     [selStart, selEnd]
+  )
+
+  // กราฟส่ง index ของจุดที่แสดง → แปลงกลับเป็น index ของข้อมูลเต็ม
+  const handleChartSelect = useCallback(
+    (idx: number) => {
+      const full = visibleIdx[idx]
+      if (full != null) handleSelectIndex(full)
+    },
+    [visibleIdx, handleSelectIndex]
   )
 
   // ซูมกราฟให้เห็นช่วงนั้นพร้อมบริบทรอบ ๆ
@@ -272,8 +326,8 @@ export default function FuelDetectionGraph({ data, reviews, onReviewSaved }: Pro
 
   /* ---------- Suspicious reviews (บันทึกไว้แล้ว) ---------- */
   const suspiciousReviews = useMemo(
-    () => reviews.filter((r) => r.decision === "reviewed_suspicious"),
-    [reviews]
+    () => (view.showReviewed ? latestReviews : []).filter((r) => r.decision === "reviewed_suspicious"),
+    [latestReviews, view.showReviewed]
   )
 
   /* ---------- Save Review ---------- */
@@ -283,6 +337,10 @@ export default function FuelDetectionGraph({ data, reviews, onReviewSaved }: Pro
     // Validation
     if (!note.trim() && decision === "reviewed_suspicious") {
       setError("กรุณาใส่หมายเหตุสำหรับกรณีที่น้ำมันลดลงผิดปกติ")
+      return
+    }
+    if (decision === "reviewed_suspicious" && selectedRange.fuelDiff < 0) {
+      setError("ช่วงที่เลือกน้ำมันเพิ่มขึ้น ไม่ได้ลด ลองเลือกช่วงใหม่")
       return
     }
 
@@ -380,14 +438,14 @@ export default function FuelDetectionGraph({ data, reviews, onReviewSaved }: Pro
     <div className="space-y-6">
       {/* Chart */}
       <FuelChart
-        ts={series.ts}
-        raw={series.raw}
-        smooth={smooth}
-        speed={series.speed}
-        status={series.status}
+        ts={chartSeries.ts}
+        raw={chartSeries.raw}
+        smooth={chartSeries.smooth}
+        speed={chartSeries.speed}
+        status={chartSeries.status}
         overlay={overlay}
         focus={focus}
-        onSelectIndex={handleSelectIndex}
+        onSelectIndex={handleChartSelect}
       />
 
       {/* Review Panel */}

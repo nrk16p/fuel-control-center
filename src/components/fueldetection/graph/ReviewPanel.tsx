@@ -146,13 +146,24 @@ function ReviewPanelComponent({
             <span className="text-sm font-normal text-gray-500 ml-1">ลิตร</span>
           </div>
         </div>
-        <div className="bg-red-50 border border-red-200 rounded-lg p-3 col-span-2 lg:col-span-1">
-          <div className="text-xs text-red-600 mb-1">ลดลง</div>
-          <div className="text-lg font-semibold text-red-700">
-            {Math.abs(selected.fuelDiff).toFixed(2)}
-            <span className="text-sm font-normal text-red-500 ml-1">ลิตร</span>
+        {selected.fuelDiff < 0 ? (
+          // fuelDiff = ต้น − ท้าย → ติดลบแปลว่าน้ำมันเพิ่มขึ้น (เช่น ช่วงที่มีเติม)
+          <div className="bg-white border rounded-lg p-3 col-span-2 lg:col-span-1">
+            <div className="text-xs text-gray-500 mb-1">เพิ่มขึ้น</div>
+            <div className="text-lg font-semibold text-gray-900">
+              {Math.abs(selected.fuelDiff).toFixed(2)}
+              <span className="text-sm font-normal text-gray-500 ml-1">ลิตร</span>
+            </div>
           </div>
-        </div>
+        ) : (
+          <div className="bg-red-50 border border-red-200 rounded-lg p-3 col-span-2 lg:col-span-1">
+            <div className="text-xs text-red-600 mb-1">ลดลง</div>
+            <div className="text-lg font-semibold text-red-700">
+              {selected.fuelDiff.toFixed(2)}
+              <span className="text-sm font-normal text-red-500 ml-1">ลิตร</span>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Form */}

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server"
 import clientPromise from "@/lib/mongodb"
-import { toDateFromThai, overlap } from "@/lib/dt-th"
+import { toDateFromThai, overlap, parseDDMMYYYY } from "@/lib/dt-th"
 
 /* -------------------------------------------------
    Convert row to timestamp (for review overlap only)
@@ -41,34 +41,37 @@ function pad2(n: number) {
   return String(n).padStart(2, "0")
 }
 
-function fmtThaiDateDDMMYYYY(d: Date) {
-  const dd = pad2(d.getDate())
-  const mm = pad2(d.getMonth() + 1)
-  const yyyy = d.getFullYear()
-  return `${dd}/${mm}/${yyyy}`
-}
-
+// สร้างรายการวันแบบ UTC ล้วน — ไม่ขึ้นกับ TZ ของเครื่อง (Vercel/backend = UTC)
 function buildDateListDDMMYYYY(startDate: string, endDate: string) {
-  const s = toDateFromThai(startDate, "00:00:00")
-  const e = toDateFromThai(endDate, "00:00:00")
-  if (!s || !e) return []
+  const a = parseDDMMYYYY(startDate)
+  const b = parseDDMMYYYY(endDate)
+  if (!a || !b) return []
 
-  // ensure s <= e
-  const start = s.getTime() <= e.getTime() ? s : e
-  const end = s.getTime() <= e.getTime() ? e : s
+  let cur = Date.UTC(a.yyyy, a.mm - 1, a.dd)
+  let end = Date.UTC(b.yyyy, b.mm - 1, b.dd)
+  if (cur > end) [cur, end] = [end, cur]
 
   const out: string[] = []
-  const cur = new Date(start)
-  cur.setHours(0, 0, 0, 0)
-  const endDay = new Date(end)
-  endDay.setHours(0, 0, 0, 0)
-
-  while (cur.getTime() <= endDay.getTime()) {
-    out.push(fmtThaiDateDDMMYYYY(cur))
-    cur.setDate(cur.getDate() + 1)
+  while (cur <= end) {
+    const d = new Date(cur)
+    out.push(`${pad2(d.getUTCDate())}/${pad2(d.getUTCMonth() + 1)}/${d.getUTCFullYear()}`)
+    cur += DAY_MS
   }
-
   return out
+}
+
+const DAY_MS = 86_400_000
+const MAX_RANGE_DAYS = 31
+const MAX_ROWS = 100_000
+
+// วันที่ DD/MM/YYYY ที่ใช้ได้จริง (กันปี 1 หรือ 9999 และวันที่อย่าง 31/02)
+function validDay(dateStr: string) {
+  const d = /^\d{1,2}\/\d{1,2}\/\d{4}$/.test(dateStr) ? parseDDMMYYYY(dateStr) : null
+  if (!d || d.yyyy < 2015 || d.yyyy > 2100) return null
+  const ms = Date.UTC(d.yyyy, d.mm - 1, d.dd)
+  const back = new Date(ms)
+  if (back.getUTCDate() !== d.dd || back.getUTCMonth() !== d.mm - 1) return null
+  return ms
 }
 
 export async function GET(request: Request) {
@@ -89,6 +92,22 @@ export async function GET(request: Request) {
     // default = false (ไม่ซ่อน)
     const skipReviewed = params.get("skipReviewed") === "true"
 
+    // ต้องมีครบทะเบียน + ช่วงวัน และช่วงไม่เกิน 31 วัน — กันดึงทั้งคอลเลกชัน
+    const startMs = validDay(startDate)
+    const endMs = validDay(endDate)
+    if (!plateDriver || startMs == null || endMs == null) {
+      return NextResponse.json(
+        { error: "ต้องระบุ plateDriver, startDate, endDate (DD/MM/YYYY)" },
+        { status: 400 }
+      )
+    }
+    if (Math.abs(endMs - startMs) / DAY_MS + 1 > MAX_RANGE_DAYS) {
+      return NextResponse.json(
+        { error: `เลือกช่วงได้ไม่เกิน ${MAX_RANGE_DAYS} วัน` },
+        { status: 400 }
+      )
+    }
+
     const client = await clientPromise
     const db = client.db("terminus")
 
@@ -98,18 +117,8 @@ export async function GET(request: Request) {
        ✅ ACCURACY: Do NOT use $gte/$lte on "DD/MM/YYYY" string
        Use exact date list only (prevents year 2026 leaking)
     ------------------------------------------------- */
-    if (startDate && endDate) {
-      const dateList = buildDateListDDMMYYYY(startDate, endDate)
-      if (dateList.length > 0) {
-        query["วันที่"] = { $in: dateList }
-      }
-    } else if (startDate) {
-      query["วันที่"] = startDate
-    } else if (endDate) {
-      query["วันที่"] = endDate
-    }
-
-    if (plateDriver) query["ทะเบียนพาหนะ"] = plateDriver
+    query["วันที่"] = { $in: buildDateListDDMMYYYY(startDate, endDate) }
+    query["ทะเบียนพาหนะ"] = plateDriver
     if (statuses.length > 0) query["สถานะ"] = { $in: statuses }
 
     /* -------------------------------------------------
@@ -120,6 +129,16 @@ export async function GET(request: Request) {
     let jobs = await db
       .collection("driving_log")
       .find(query)
+      .project({
+        "ทะเบียนพาหนะ": 1,
+        "วันที่": 1,
+        "เวลา": 1,
+        "น้ำมัน": 1,
+        "ความเร็ว(กม./ชม.)": 1,
+        "สถานะ": 1,
+      })
+      .limit(MAX_ROWS)
+      .maxTimeMS(20_000)
       .toArray()
 
     /* -------------------------------------------------
@@ -143,7 +162,7 @@ export async function GET(request: Request) {
        Optional: hide reviewed points (visual only)
        Business truth remains in fuel_drop_reviews
     ------------------------------------------------- */
-    if (skipReviewed && plateDriver && startDate && endDate) {
+    if (skipReviewed) {
       const wStart = toDateFromThai(startDate, "00:00:00")
       const wEnd = toDateFromThai(endDate, "23:59:59")
       if (wStart && wEnd) {

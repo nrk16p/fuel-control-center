@@ -34,9 +34,10 @@ function SuspiciousCaseCardComponent({
 
   const isSameDay = startDate.format("YYYY-MM-DD") === endDate.format("YYYY-MM-DD")
 
+  // fuel_diff = ต้น − ท้าย → ติดลบแปลว่าน้ำมันเพิ่มขึ้น
   const formatFuelDiff = (diff: number | undefined) => {
-    if (diff == null) return "N/A"
-    return Math.abs(diff).toFixed(2)
+    if (diff == null) return "น้ำมันลดลง N/A ลิตร"
+    return `${diff < 0 ? "น้ำมันเพิ่มขึ้น" : "น้ำมันลดลง"} ${Math.abs(diff).toFixed(2)} ลิตร`
   }
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
@@ -50,7 +51,7 @@ function SuspiciousCaseCardComponent({
     <div
       role="button"
       tabIndex={0}
-      aria-label={`รถ ${plate} น้ำมันลดลง ${formatFuelDiff(fuelDiff)} ลิตร`}
+      aria-label={`รถ ${plate} ${formatFuelDiff(fuelDiff)}`}
       className="group rounded-xl border border-red-200 bg-red-50 p-4 space-y-2 cursor-pointer transition-all hover:border-red-300 hover:shadow-md focus:outline-none focus:ring-2 focus:ring-red-400 focus:ring-offset-2"
       onClick={onSelect}
       onKeyDown={handleKeyDown}
@@ -84,7 +85,7 @@ function SuspiciousCaseCardComponent({
       <div className="text-sm">
         <span aria-hidden="true">⛽</span>{" "}
         <span className="font-semibold text-red-700">
-          น้ำมันลดลง {formatFuelDiff(fuelDiff)} ลิตร
+          {formatFuelDiff(fuelDiff)}
         </span>
       </div>
 

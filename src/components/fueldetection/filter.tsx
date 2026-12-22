@@ -38,24 +38,33 @@ export function FuelDetectionFilter({ query, isLoading }: FuelDetectionFilterPro
   const [showReviewed, setShowReviewed] = useState(true)
   const [showUnreviewed, setShowUnreviewed] = useState(true)
 
-useEffect(() => {
-  if (!dateRange.from && !dateRange.to) return
-   load_plates(dateRange)
- }, [dateRange])
+  useEffect(() => {
+    // DateRange ส่ง to: "" มาตอนเลือกแค่วันเริ่ม — รอให้ครบสองวันก่อน
+    if (!(dateRange.from instanceof Date) || !(dateRange.to instanceof Date)) return
+    let cancelled = false
+    load_plates(dateRange, () => cancelled).catch(err => {
+      console.error("Load plates error:", err)
+      if (!cancelled) setPlateList([])
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [dateRange])
 
- const load_plates = async (dateRange: { from: Date; to: Date }) => { 
-
-      const params = new URLSearchParams({
+  const load_plates = async (dateRange: { from: Date; to: Date }, isCancelled: () => boolean) => {
+    const params = new URLSearchParams({
       month: [String(dateRange.from.getMonth() + 1), String(dateRange.to.getMonth() + 1)].join(","),
       year: [String(dateRange.from.getFullYear()), String(dateRange.to.getFullYear())].join(","),
     })
 
-    console.log("Fetching Plates:", params.toString())
-
     const res = await fetch(`/api/fuel-listplate?${params.toString()}`)
+    if (isCancelled()) return
+    if (!res.ok) {
+      setPlateList([])
+      return
+    }
     const db = await res.json()
-    setPlateList(db)
-    console.log("plate:", db)
+    if (!isCancelled()) setPlateList(Array.isArray(db) ? db : [])
   }
 
   const formatDate = (d?: Date) =>
@@ -71,6 +80,8 @@ useEffect(() => {
 
   const handleApply = () => {
     if (!plateDriver || !dateRange.from || !dateRange.to) return alert("โปรดใส่ข้อมูลให้ครบถ้วน")
+    if (Math.round((dateRange.to.getTime() - dateRange.from.getTime()) / 86_400_000) + 1 > 31)
+      return alert("เลือกช่วงได้ไม่เกิน 31 วัน")
     if (!showReviewed && !showUnreviewed) return alert("ต้องเลือกอย่างน้อย 1 สถานะ (Reviewed/Unreviewed)")
 
     query({

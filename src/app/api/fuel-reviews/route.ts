@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server"
-import { withLegacyDecision } from "@/lib/fuel-decision"
+import { NOTE_MAX, withLegacyDecision } from "@/lib/fuel-decision"
 import clientPromise from "@/lib/mongodb"
 import { requireUser } from "@/lib/api-guard"
 
@@ -8,6 +8,11 @@ type Decision =
   | "reviewed_suspicious"
   | "false_positive"
   | "need_follow_up"
+
+const DECISIONS: readonly Decision[] = ["reviewed_ok", "reviewed_suspicious", "false_positive", "need_follow_up"]
+
+// ช่องแสดงผล (วันที่/เวลา) — รับเฉพาะสตริงสั้น ๆ
+const shortStr = (v: unknown) => (typeof v === "string" && v.length <= 20 ? v : undefined)
 
 /* ============================================================
    GET: Fetch reviews (DB-first on timestamp)
@@ -56,39 +61,51 @@ export async function POST(request: Request) {
   if (!("email" in user)) return user
   try {
     const body = await request.json()
+    const bad = (error: string) => NextResponse.json({ error }, { status: 400 })
 
-    const plate: string = (body.plate || "").trim()
+    if (typeof body?.plate !== "string") return bad("plate must be a string")
+    const plate: string = body.plate.trim()
 
     // 🔴 Source of Truth: timestamps from FE
     const startTs: number = Number(body.start_ts)
     const endTs: number = Number(body.end_ts)
 
     // (optional) keep for display only
-    const startDate: string | undefined = body.startDate
-    const startTime: string | undefined = body.startTime
-    const endDate: string | undefined = body.endDate
-    const endTime: string | undefined = body.endTime
+    const startDate = shortStr(body.startDate)
+    const startTime = shortStr(body.startTime)
+    const endDate = shortStr(body.endDate)
+    const endTime = shortStr(body.endTime)
 
     const fuelStart = Number(body.fuelStart)
     const fuelEnd = Number(body.fuelEnd)
     const fuelDiff = Number(body.fuelDiff)
     const durationMin = Number(body.durationMin ?? 0)
 
-    const decision: Decision = body.decision || "reviewed_ok"
-    const note: string = (body.note || "").trim()
+    const decision: Decision = body.decision ?? "reviewed_ok"
+    if (!DECISIONS.includes(decision)) return bad("invalid decision")
+
+    if (body.note != null && typeof body.note !== "string") return bad("note must be a string")
+    const note: string = (body.note ?? "").trim()
+    if (note.length > NOTE_MAX) return bad(`note too long (max ${NOTE_MAX})`)
     // ผู้บันทึก = บัญชีที่ล็อกอิน (เดิมหน้าเว็บส่ง "fuel team" ตายตัว)
     const reviewer: string = user.email
 
-    const revisionOf: string | null = body.revisionOf || null
+    const revisionOf = body.revisionOf ?? null
+    if (revisionOf !== null && !(typeof revisionOf === "string" && /^[0-9a-f]{24}$/.test(revisionOf))) {
+      return bad("invalid revisionOf")
+    }
 
     // 🔒 Enforce business fields for Accuracy
     if (
       !plate ||
+      !Number.isFinite(startTs) ||
+      !Number.isFinite(endTs) ||
       !startTs ||
       !endTs ||
-      Number.isNaN(fuelStart) ||
-      Number.isNaN(fuelEnd) ||
-      Number.isNaN(fuelDiff)
+      !Number.isFinite(fuelStart) ||
+      !Number.isFinite(fuelEnd) ||
+      !Number.isFinite(fuelDiff) ||
+      !Number.isFinite(durationMin)
     ) {
       return NextResponse.json(
         { error: "Missing required business fields (timestamps, fuelStart, fuelEnd, fuelDiff)" },
