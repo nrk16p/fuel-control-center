@@ -117,7 +117,8 @@ function sweep(
   dir: -1 | 1,
   minL: number,
   maxWindowMs: number,
-  accept: (a: number, b: number) => boolean
+  accept: (a: number, b: number) => boolean,
+  canExtend: (k: number) => boolean = () => true
 ): Array<[number, number, number]> {
   const out: Array<[number, number, number]> = []
   let i = 0
@@ -141,6 +142,19 @@ function sweep(
         i = ext + 1
         continue
       }
+      if (amount >= minL) {
+        // จุดต่ำสุดอาจอยู่ตอนรถออกวิ่งแล้ว (ลดตอนจอด แล้วขับออก) → ตรวจแค่ถึงจุดที่ลดครบเกณฑ์
+        // แล้วค่อยขยายต่อเฉพาะจุดที่ยังเข้าเงื่อนไขและยังเปลี่ยนทิศเดิม
+        let kThr = start
+        while (kThr < ext && (s[start] - s[kThr]) * -dir < minL) kThr++
+        if (accept(start, kThr)) {
+          let end = kThr
+          while (end < ext && canExtend(end + 1) && (s[end + 1] - s[end]) * dir >= 0) end++
+          out.push([start, end, (s[end] - s[start]) * dir])
+          i = end + 1
+          continue
+        }
+      }
     }
     i++
   }
@@ -158,15 +172,21 @@ function mergeAndTrim(
   ranges: Array<[number, number, number]>,
   points: FuelPoint[],
   s: number[],
-  dir: -1 | 1
+  dir: -1 | 1,
+  minL: number
 ): Array<[number, number, number]> {
+  // ช่วงระหว่างสองท่อนต้องไม่สวนทิศ (เช่น ลด → เติม → ลด ห้ามรวม ไม่งั้นยอดหักล้างกันหาย)
+  const monotoneBetween = (from: number, to: number) => {
+    for (let k = from; k <= to; k++) if ((s[k] - s[from]) * -dir > EDGE_TOLERANCE_L) return false
+    return true
+  }
   const merged: Array<[number, number]> = []
   for (const [a, b] of ranges) {
     const last = merged[merged.length - 1]
-    if (last && points[a].ts - points[last[1]].ts <= MERGE_GAP_MS) last[1] = b
+    if (last && points[a].ts - points[last[1]].ts <= MERGE_GAP_MS && monotoneBetween(last[1], a)) last[1] = b
     else merged.push([a, b])
   }
-  return merged.map(([a, b]) => {
+  const trimmed = merged.map(([a, b]) => {
     let start = a
     let end = b
     // ขอบท้าย: จุดแรกที่ถึงระดับปลายทางแล้ว (±0.5 ลิตร)
@@ -183,8 +203,11 @@ function mergeAndTrim(
         break
       }
     }
-    return [start, end, (s[end] - s[start]) * dir] as [number, number, number]
+    // ขอบที่ตัดใช้แค่ทำช่วงเวลา ยอดลิตรรายงานตามช่วงเต็ม จะได้ไม่ต่ำกว่าเกณฑ์ที่ตั้งไว้
+    const amount = Math.max((s[end] - s[start]) * dir, (s[b] - s[a]) * dir)
+    return [start, end, amount] as [number, number, number]
   })
+  return trimmed.filter(([, , amount]) => amount >= minL)
 }
 
 /** หาจุดน้ำมันลดผิดปกติ + ลดระหว่างข้อมูลขาดช่วง + จุดเติมน้ำมัน */
@@ -197,15 +220,21 @@ export function detectFuelEvents(
   const maxWindowMs = opts.maxWindowMin * MIN
   const events: FuelEvent[] = []
 
-  const drops = sweep(points, smooth, -1, opts.minDropL, maxWindowMs, (a, b) =>
-    opts.stationaryOnly ? stationaryShare(points, a, b) >= STATIONARY_SHARE : true
+  const drops = sweep(
+    points,
+    smooth,
+    -1,
+    opts.minDropL,
+    maxWindowMs,
+    (a, b) => (opts.stationaryOnly ? stationaryShare(points, a, b) >= STATIONARY_SHARE : true),
+    (k) => !opts.stationaryOnly || isStationary(points[k])
   )
-  for (const [a, b, amt] of mergeAndTrim(drops, points, smooth, -1)) {
+  for (const [a, b, amt] of mergeAndTrim(drops, points, smooth, -1, opts.minDropL)) {
     events.push(makeEvent("drop", points, a, b, amt))
   }
 
   const refuels = sweep(points, smooth, 1, REFUEL_MIN_L, maxWindowMs, () => true)
-  for (const [a, b, amt] of mergeAndTrim(refuels, points, smooth, 1)) {
+  for (const [a, b, amt] of mergeAndTrim(refuels, points, smooth, 1, REFUEL_MIN_L)) {
     events.push(makeEvent("refuel", points, a, b, amt))
   }
 
