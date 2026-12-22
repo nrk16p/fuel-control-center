@@ -3,6 +3,22 @@ import clientPromise from "@/lib/mongodb"
 import { ObjectId } from "mongodb"
 import { requireUser } from "@/lib/api-guard"
 
+const bad = (error: string) => NextResponse.json({ error }, { status: 400 })
+
+// ข้อความว่างหรือไม่ใช่ string → null
+const cleanText = (v: unknown) =>
+  typeof v === "string" && v.trim() !== "" ? v.trim() : null
+
+// พิกัดต้องเป็นตัวเลขและอยู่ในไทย ไม่งั้น besttech-live ตัดแพลนท์ทิ้งเป็น NaN
+const cleanLatLng = (lat: unknown, lng: unknown) => {
+  if (lat == null || lng == null || lat === "" || lng === "") return null
+  const la = Number(lat)
+  const lo = Number(lng)
+  if (!Number.isFinite(la) || !Number.isFinite(lo)) return null
+  if (la < 5 || la > 21 || lo < 97 || lo > 106) return null
+  return { Latitude: la, Longitude: lo }
+}
+
 /* ============================================================================
    GET – list plants (optional filter by client)
    GET /api/plants
@@ -41,20 +57,32 @@ export async function POST(request: Request) {
   if (!("email" in user)) return user
   try {
     const body = await request.json()
-    const { client, plant_code, Latitude, Longitude } = body
+    const client = cleanText(body?.client)
+    const plant_code = cleanText(body?.plant_code)
 
-    if (!client || !plant_code || Latitude == null || Longitude == null) {
+    if (!client || !plant_code || body?.Latitude == null || body?.Longitude == null) {
       return NextResponse.json(
         { error: "client, plant_code, Latitude, Longitude are required" },
         { status: 400 }
       )
     }
 
+    const coords = cleanLatLng(body.Latitude, body.Longitude)
+    if (!coords) return bad("Latitude must be 5-21 and Longitude 97-106")
+    const { Latitude, Longitude } = coords
+
     const latlng = `${Latitude}, ${Longitude}`
 
     const clientMongo = await clientPromise
     const db = clientMongo.db("atms")
     const col = db.collection("plants")
+
+    if (await col.findOne({ client, plant_code })) {
+      return NextResponse.json(
+        { error: "plant already exists" },
+        { status: 409 }
+      )
+    }
 
     const result = await col.insertOne({
       client,
@@ -96,28 +124,46 @@ export async function PUT(request: Request) {
         { status: 400 }
       )
     }
+    if (typeof _id !== "string" || !ObjectId.isValid(_id)) return bad("invalid id")
 
     const update: any = {
       updated_at: new Date(),
     }
 
-    if (client !== undefined) update.client = client
-    if (plant_code !== undefined) update.plant_code = plant_code
-    if (Latitude !== undefined) update.Latitude = Latitude
-    if (Longitude !== undefined) update.Longitude = Longitude
+    if (client !== undefined) {
+      const v = cleanText(client)
+      if (!v) return bad("client must be a non-empty string")
+      update.client = v
+    }
+    if (plant_code !== undefined) {
+      const v = cleanText(plant_code)
+      if (!v) return bad("plant_code must be a non-empty string")
+      update.plant_code = v
+    }
 
-    if (Latitude !== undefined && Longitude !== undefined) {
-      update.latlng = `${Latitude}, ${Longitude}`
+    // ต้องส่งพิกัดมาคู่กัน ไม่งั้น latlng ค้างค่าเก่า
+    if ((Latitude !== undefined) !== (Longitude !== undefined)) {
+      return bad("Latitude and Longitude must be sent together")
+    }
+    if (Latitude !== undefined) {
+      const coords = cleanLatLng(Latitude, Longitude)
+      if (!coords) return bad("Latitude must be 5-21 and Longitude 97-106")
+      update.Latitude = coords.Latitude
+      update.Longitude = coords.Longitude
+      update.latlng = `${coords.Latitude}, ${coords.Longitude}`
     }
 
     const clientMongo = await clientPromise
     const db = clientMongo.db("atms")
     const col = db.collection("plants")
 
-    await col.updateOne(
+    const result = await col.updateOne(
       { _id: new ObjectId(_id) },
       { $set: update }
     )
+    if (result.matchedCount === 0) {
+      return NextResponse.json({ error: "plant not found" }, { status: 404 })
+    }
 
     return NextResponse.json({ success: true })
   } catch (error) {
@@ -146,12 +192,16 @@ export async function DELETE(request: Request) {
         { status: 400 }
       )
     }
+    if (!ObjectId.isValid(id)) return bad("invalid id")
 
     const clientMongo = await clientPromise
     const db = clientMongo.db("atms")
     const col = db.collection("plants")
 
-    await col.deleteOne({ _id: new ObjectId(id) })
+    const result = await col.deleteOne({ _id: new ObjectId(id) })
+    if (result.deletedCount === 0) {
+      return NextResponse.json({ error: "plant not found" }, { status: 404 })
+    }
 
     return NextResponse.json({ success: true })
   } catch (error) {

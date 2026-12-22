@@ -31,11 +31,14 @@ export interface Plant {
 /* ================= Config ================= */
 const PAGE_SIZE = 20        // 🔒 FIXED 20 ROWS
 const ROW_HEIGHT = "h-10"   // row height
+const emptyForm = { client: "", plant_code: "", Latitude: "", Longitude: "" }
 
 export default function PlantsClient() {
   const [plants, setPlants] = useState<Plant[]>([])
   const [open, setOpen] = useState(false)
   const [editing, setEditing] = useState<Plant | null>(null)
+  const [saving, setSaving] = useState(false)
+  const [loading, setLoading] = useState(true)
 
   // 🔍 filters
   const [search, setSearch] = useState("")
@@ -46,12 +49,7 @@ export default function PlantsClient() {
   const [loadError, setLoadError] = useState<string | null>(null)
 
   // 📝 form
-  const [form, setForm] = useState({
-    client: "",
-    plant_code: "",
-    Latitude: "",
-    Longitude: "",
-  })
+  const [form, setForm] = useState(emptyForm)
 
   /* ================= Fetch ================= */
   const loadPlants = async () => {
@@ -60,6 +58,8 @@ export default function PlantsClient() {
       setLoadError(null)
     } catch (err) {
       setLoadError(errorText(err))
+    } finally {
+      setLoading(false)
     }
   }
 
@@ -107,6 +107,11 @@ export default function PlantsClient() {
     Math.ceil(filteredPlants.length / PAGE_SIZE)
   )
 
+  // ลบแถวสุดท้ายของหน้าท้าย ๆ แล้วหน้าหายไป — ถอยกลับมาหน้าที่ยังมีข้อมูล
+  useEffect(() => {
+    setPage((p) => Math.min(p, totalPages))
+  }, [totalPages])
+
   const paginatedPlants = useMemo(() => {
     const start = (page - 1) * PAGE_SIZE
     return filteredPlants.slice(start, start + PAGE_SIZE)
@@ -116,6 +121,7 @@ export default function PlantsClient() {
 
   /* ================= Save ================= */
   const handleSave = async () => {
+    if (saving) return
     const lat = Number(form.Latitude)
     const lng = Number(form.Longitude)
     // ช่องว่างกลายเป็น 0 แล้วแพลนท์ไปโผล่กลางทะเล — ไม่ให้บันทึก
@@ -129,34 +135,62 @@ export default function PlantsClient() {
       return
     }
     const payload = {
-      client: form.client,
-      plant_code: form.plant_code,
+      client: form.client.trim(),
+      plant_code: form.plant_code.trim(),
       Latitude: lat,
       Longitude: lng,
     }
 
-    const res = await fetch("/api/plants", {
-      method: editing ? "PUT" : "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(
-        editing ? { _id: editing._id, ...payload } : payload
-      ),
-    })
-    if (!res.ok) {
-      alert(`บันทึกไม่สำเร็จ (${res.status}) ข้อมูลยังไม่ถูกเปลี่ยน`)
+    setSaving(true)
+    try {
+      const res = await fetch("/api/plants", {
+        method: editing ? "PUT" : "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(
+          editing ? { _id: editing._id, ...payload } : payload
+        ),
+      })
+      if (res.status === 409) {
+        alert(`มีแพลนท์ ${payload.plant_code} ของ ${payload.client} อยู่แล้ว`)
+        return
+      }
+      if (res.status === 404) {
+        alert("ไม่เจอแพลนท์นี้แล้ว อาจมีคนลบไปก่อน ลองโหลดหน้าใหม่")
+        return
+      }
+      if (!res.ok) {
+        alert(`บันทึกไม่สำเร็จ (${res.status}) ข้อมูลยังไม่ถูกเปลี่ยน`)
+        return
+      }
+    } catch {
+      alert("บันทึกไม่สำเร็จ เชื่อมต่อเซิร์ฟเวอร์ไม่ได้")
       return
+    } finally {
+      setSaving(false)
     }
 
-    setOpen(false)
-    setEditing(null)
-    setForm({ client: "", plant_code: "", Latitude: "", Longitude: "" })
+    closeDialog()
     loadPlants()
   }
 
+  /* ================= Dialog ================= */
+  // ล้างค่าทุกครั้งที่ปิด ไม่งั้นกด Add ต่อจาก Edit แล้วจะไปทับแพลนท์เดิม
+  const closeDialog = () => {
+    setOpen(false)
+    setEditing(null)
+    setForm(emptyForm)
+  }
+
+  const openAdd = () => {
+    setEditing(null)
+    setForm(emptyForm)
+    setOpen(true)
+  }
+
   /* ================= Delete ================= */
-  const handleDelete = async (id: string) => {
-    if (!confirm("Delete this plant?")) return
-    const res = await fetch(`/api/plants?id=${encodeURIComponent(id)}`, { method: "DELETE" })
+  const handleDelete = async (p: Plant) => {
+    if (!confirm(`ลบแพลนท์ ${p.plant_code} (${p.client}) ใช่ไหม ลบแล้วกู้คืนไม่ได้`)) return
+    const res = await fetch(`/api/plants?id=${encodeURIComponent(p._id)}`, { method: "DELETE" })
     if (!res.ok) alert(`ลบไม่สำเร็จ (${res.status})`)
     loadPlants()
   }
@@ -215,7 +249,7 @@ export default function PlantsClient() {
 
         <div className="flex-1" />
 
-        <Button onClick={() => setOpen(true)}>➕ Add Plant</Button>
+        <Button onClick={openAdd}>➕ Add Plant</Button>
       </div>
 
       {/* 📋 TABLE (fixed height) */}
@@ -232,6 +266,17 @@ export default function PlantsClient() {
           </thead>
 
           <tbody>
+            {(loading || filteredPlants.length === 0) && (
+              <tr className={`border-t ${ROW_HEIGHT}`}>
+                <td colSpan={5} className="p-2 text-center text-gray-500">
+                  {loading
+                    ? "กำลังโหลด..."
+                    : plants.length === 0
+                      ? "ยังไม่มีแพลนท์"
+                      : "ไม่พบแพลนท์ที่ตรงกับคำค้น"}
+                </td>
+              </tr>
+            )}
             {paginatedPlants.map((p) => (
               <tr
                 key={p._id}
@@ -246,13 +291,17 @@ export default function PlantsClient() {
                     size="sm"
                     variant="outline"
                     onClick={() => openEdit(p)}
+                    aria-label={`แก้ไข ${p.plant_code}`}
+                    title={`แก้ไข ${p.plant_code}`}
                   >
                     ✏️
                   </Button>
                   <Button
                     size="sm"
                     variant="destructive"
-                    onClick={() => handleDelete(p._id)}
+                    onClick={() => handleDelete(p)}
+                    aria-label={`ลบ ${p.plant_code}`}
+                    title={`ลบ ${p.plant_code}`}
                   >
                     🗑️
                   </Button>
@@ -261,7 +310,7 @@ export default function PlantsClient() {
             ))}
 
             {/* 🧱 EMPTY ROWS TO FIX 20 ROWS */}
-            {Array.from({ length: emptyRowCount }).map((_, i) => (
+            {Array.from({ length: Math.max(0, emptyRowCount - (loading || filteredPlants.length === 0 ? 1 : 0)) }).map((_, i) => (
               <tr key={`empty-${i}`} className={`border-t ${ROW_HEIGHT}`}>
                 <td className="p-2">&nbsp;</td>
                 <td className="p-2" />
@@ -277,9 +326,15 @@ export default function PlantsClient() {
       {/* 🔢 PAGINATION */}
       <div className="flex justify-between items-center mt-4 text-sm">
         <div>
-          Showing {(page - 1) * PAGE_SIZE + 1}–
-          {Math.min(page * PAGE_SIZE, filteredPlants.length)} of{" "}
-          {filteredPlants.length}
+          {filteredPlants.length === 0 ? (
+            "Showing 0 of 0"
+          ) : (
+            <>
+              Showing {(page - 1) * PAGE_SIZE + 1}–
+              {Math.min(page * PAGE_SIZE, filteredPlants.length)} of{" "}
+              {filteredPlants.length}
+            </>
+          )}
         </div>
 
         <div className="flex gap-2 items-center">
@@ -299,7 +354,7 @@ export default function PlantsClient() {
           <Button
             size="sm"
             variant="outline"
-            disabled={page === totalPages}
+            disabled={page >= totalPages}
             onClick={() => setPage(page + 1)}
           >
             Next ▶
@@ -308,7 +363,13 @@ export default function PlantsClient() {
       </div>
 
       {/* 🧾 MODAL */}
-      <Dialog open={open} onOpenChange={setOpen}>
+      <Dialog
+        open={open}
+        onOpenChange={(o) => {
+          if (o) setOpen(true)
+          else closeDialog()
+        }}
+      >
         <DialogContent>
           <DialogHeader>
             <DialogTitle>
@@ -317,39 +378,55 @@ export default function PlantsClient() {
           </DialogHeader>
 
           <div className="space-y-3">
-            <Input
-              placeholder="Client"
-              value={form.client}
-              onChange={(e) => setForm({ ...form, client: e.target.value })}
-            />
-            <Input
-              placeholder="Plant Code"
-              value={form.plant_code}
-              onChange={(e) =>
-                setForm({ ...form, plant_code: e.target.value })
-              }
-            />
-            <Input
-              placeholder="Latitude"
-              value={form.Latitude}
-              onChange={(e) =>
-                setForm({ ...form, Latitude: e.target.value })
-              }
-            />
-            <Input
-              placeholder="Longitude"
-              value={form.Longitude}
-              onChange={(e) =>
-                setForm({ ...form, Longitude: e.target.value })
-              }
-            />
+            <label className="block text-sm space-y-1">
+              <span>Client</span>
+              <Input
+                placeholder="Client"
+                value={form.client}
+                onChange={(e) => setForm({ ...form, client: e.target.value })}
+              />
+            </label>
+            <label className="block text-sm space-y-1">
+              <span>Plant Code</span>
+              <Input
+                placeholder="Plant Code"
+                value={form.plant_code}
+                onChange={(e) =>
+                  setForm({ ...form, plant_code: e.target.value })
+                }
+              />
+            </label>
+            <label className="block text-sm space-y-1">
+              <span>Latitude</span>
+              <Input
+                placeholder="เช่น 13.7563"
+                inputMode="decimal"
+                value={form.Latitude}
+                onChange={(e) =>
+                  setForm({ ...form, Latitude: e.target.value })
+                }
+              />
+            </label>
+            <label className="block text-sm space-y-1">
+              <span>Longitude</span>
+              <Input
+                placeholder="เช่น 100.5018"
+                inputMode="decimal"
+                value={form.Longitude}
+                onChange={(e) =>
+                  setForm({ ...form, Longitude: e.target.value })
+                }
+              />
+            </label>
           </div>
 
           <DialogFooter>
-            <Button variant="secondary" onClick={() => setOpen(false)}>
+            <Button variant="secondary" onClick={closeDialog}>
               Cancel
             </Button>
-            <Button onClick={handleSave}>Save</Button>
+            <Button onClick={handleSave} disabled={saving}>
+              {saving ? "กำลังบันทึก..." : "Save"}
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
