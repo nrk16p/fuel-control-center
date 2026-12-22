@@ -280,9 +280,7 @@ export function SmartDistanceTable({ data }: Props) {
           <PaginationContent className="flex-wrap">
             <PaginationItem>
               <PaginationPrevious
-                href="#"
-                aria-disabled={page <= 1}
-                className={page <= 1 ? "pointer-events-none opacity-50" : undefined}
+                disabled={page <= 1}
                 onClick={(e) => {
                   e.preventDefault()
                   setPage(p => Math.max(1, p - 1))
@@ -298,7 +296,6 @@ export function SmartDistanceTable({ data }: Props) {
               ) : (
                 <PaginationItem key={p}>
                   <PaginationLink
-                    href="#"
                     isActive={p === page}
                     onClick={(e) => {
                       e.preventDefault()
@@ -313,9 +310,7 @@ export function SmartDistanceTable({ data }: Props) {
 
             <PaginationItem>
               <PaginationNext
-                href="#"
-                aria-disabled={page >= totalPages}
-                className={page >= totalPages ? "pointer-events-none opacity-50" : undefined}
+                disabled={page >= totalPages}
                 onClick={(e) => {
                   e.preventDefault()
                   setPage(p => Math.min(totalPages, p + 1))
