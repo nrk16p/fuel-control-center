@@ -11,12 +11,17 @@ export async function GET(request: Request) {
     const db = client.db("analytics")
     const collection = db.collection("engineon_trip_summary")
 
+    const y = Number(year)
+    const m = Number(month)
     const match: any = {}
-    if (year) match.year = Number(year)
-    if (month) match.month = Number(month)
+    if (year && Number.isInteger(y)) match.year = y
+    if (month && Number.isInteger(m) && m >= 1 && m <= 12) match.month = m
 
     const data = await collection.aggregate([
-      // 1) แปลง Date (รองรับทั้ง string และ Date)
+      // 1) กรองตาม year & month ก่อน — ใช้ index ได้ ไม่ต้องแปลง Date ทุกแถว
+      { $match: match },
+
+      // 2) แปลง Date (รองรับทั้ง string และ Date)
       {
         $addFields: {
           DateObj: {
@@ -34,10 +39,10 @@ export async function GET(request: Request) {
         }
       },
 
-      // 2) กรองตาม year & month (ไม่จำกัดวันนี้)
-      { $match: match },
+      // 3) sort ด้วยวันที่จริง ก่อน project แปลงเป็นข้อความ DD/MM/YYYY
+      { $sort: { DateObj: -1, TruckPlateNo: 1 } },
 
-      // 3) เลือกฟิลด์ + rename + format วันที่
+      // 4) เลือกฟิลด์ + rename + format วันที่
       {
         $project: {
 
@@ -73,17 +78,14 @@ export async function GET(request: Request) {
           month: 1,
           ประเภทยานพาหนะ: 1
         }
-      },
-
-      // 4) sort
-      { $sort: { Date: -1, TruckPlateNo: 1 } }
-    ]).toArray()
+      }
+    ], { maxTimeMS: 20000 }).toArray()
 
     return NextResponse.json(data)
   } catch (error) {
     console.error("MongoDB Fetch Error:", error)
     return NextResponse.json(
-      { error: "Failed to fetch engineon trip summary", detail: String(error) },
+      { error: "Failed to fetch engineon trip summary" },
       { status: 500 }
     )
   }

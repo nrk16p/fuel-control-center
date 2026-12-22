@@ -9,15 +9,18 @@ import { dayKey, rangeFor, rowProvider, type ProviderPayload } from "@/lib/gps-p
 import { errorText, fetchList } from "@/lib/fetch-list"
 
 /* -------------------------------------------------
-   🔹 Current month / year (DEFAULT)
+   🔹 Default month / year = yesterday (ETL writes yesterday's data,
+   so on the 1st "this month" would still be empty) — same as HeroStats
 ------------------------------------------------- */
-const now = new Date()
-const currentMonth = now.getMonth() + 1 // 1–12
-const currentYear = now.getFullYear()
+const ref = new Date(Date.now() - 86400000)
+const currentMonth = ref.getMonth() + 1 // 1–12
+const currentYear = ref.getFullYear()
+// ปีแรกที่มีข้อมูล engineon — ใช้ทำตัวเลือกปี เพราะตอนนี้ดึงทีละปี/เดือน
+const FIRST_ETL_YEAR = 2024
 
 export default function EngineOnPage() {
   const [data, setData] = useState<EngineTripSummary[]>([])
-  const [loading, setLoading] = useState(true)
+  const [loadedKey, setLoadedKey] = useState<string | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
 
   /* -------------------------------------------------
@@ -44,13 +47,20 @@ export default function EngineOnPage() {
   /* -------------------------------------------------
      Fetch data
   ------------------------------------------------- */
+  // ดึงเฉพาะปี/เดือนที่เลือก ไม่ดึงประวัติทั้งหมด — "ทุกปี" ค่อยไม่ส่ง year
+  const summaryQuery = [
+    year !== "all" ? `year=${year}` : "",
+    month !== "all" ? `month=${month}` : "",
+  ].filter(Boolean).join("&")
+  const loading = loadedKey !== summaryQuery
+
   useEffect(() => {
     const controller = new AbortController()
-    fetchList<EngineTripSummary>("/api/engineon/summary", { signal: controller.signal })
-      .then((d) => { setData(d); setLoadError(null); setLoading(false) })
-      .catch((err) => { const msg = errorText(err); if (msg === null) return; setLoadError(msg); setLoading(false) })
+    fetchList<EngineTripSummary>(`/api/engineon/summary${summaryQuery ? `?${summaryQuery}` : ""}`, { signal: controller.signal })
+      .then((d) => { setData(d); setLoadError(null); setLoadedKey(summaryQuery) })
+      .catch((err) => { const msg = errorText(err); if (msg === null) return; setData([]); setLoadError(msg); setLoadedKey(summaryQuery) })
     return () => controller.abort()
-  }, [])
+  }, [summaryQuery])
 
   /* -------------------------------------------------
      📡 GPS provider per truck/day (selected month, or the whole year)
@@ -60,6 +70,7 @@ export default function EngineOnPage() {
   const [gpsState, setGpsState] = useState<{ key: string; data: ProviderPayload | null } | null>(null)
   const gpsLoading = gpsState?.key !== gpsKey
   const gpsData = gpsLoading ? null : gpsState?.data ?? null
+  const gpsFailed = !gpsLoading && gpsState?.data == null
 
   useEffect(() => {
     let alive = true
@@ -83,13 +94,13 @@ export default function EngineOnPage() {
     [data]
   )
 
-  const yearOptions = useMemo(
-    () =>
-      Array.from(new Set(data.map((d) => d.year)))
-        .filter((y): y is number => typeof y === "number")
-        .sort((a, b) => b - a),
-    [data]
-  )
+  // ปีตายตัวตั้งแต่ปีแรกของ ETL ถึงปีนี้ + ปีที่เลือกอยู่ — ไม่พึ่งแถวที่ดึงมา (ดึงทีละปีแล้ว)
+  const yearOptions = useMemo(() => {
+    const years: number[] = []
+    for (let y = FIRST_ETL_YEAR; y <= currentYear; y++) years.push(y)
+    if (typeof year === "number") years.push(year)
+    return Array.from(new Set(years)).sort((a, b) => b - a)
+  }, [year])
 
   /* -------------------------------------------------
      Filtering
@@ -118,7 +129,9 @@ export default function EngineOnPage() {
       temp = temp.filter((d) => d.year === year)
     }
 
-    if (gps !== "all" && gpsData) {
+    if (gps !== "all") {
+      // ยังไม่มีข้อมูล GPS (กำลังโหลด/โหลดไม่ได้) — ไม่โชว์แถวที่ยังไม่ได้กรอง
+      if (!gpsData) return []
       temp = temp.filter((d) => {
         const one = rowProvider(gpsData, d.TruckPlateNo, dayKey(d.Date), d.version_type)
         return gps === "none" ? one === null : one?.key === gps
@@ -160,9 +173,12 @@ export default function EngineOnPage() {
   const total = sorted.length
   const totalPages = Math.max(1, Math.ceil(total / pageSize))
 
+  // ข้อมูลหดลง (เช่น GPS โหลดเสร็จแล้วกรองออก) — อย่าค้างหน้าที่เกินจำนวนหน้า
+  const safePage = Math.min(page, totalPages)
+
   const paginated = useMemo(
-    () => sorted.slice((page - 1) * pageSize, page * pageSize),
-    [sorted, page, pageSize]
+    () => sorted.slice((safePage - 1) * pageSize, safePage * pageSize),
+    [sorted, safePage, pageSize]
   )
 
   const toggleSort = (key: SortKey) => {
@@ -205,16 +221,16 @@ export default function EngineOnPage() {
      Render
   ------------------------------------------------- */
   return (
-    <div className="p-8 space-y-6 mx-auto max-w-7xl">
+    <div className="p-4 md:p-8 space-y-6 mx-auto max-w-7xl">
       {/* Header + Export */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap gap-2 items-center justify-between">
         <h1 className="text-2xl font-bold">
           🛠️ Engine-On Trip Summary
         </h1>
 
         <button
           onClick={handleExport}
-          disabled={sorted.length === 0}
+          disabled={sorted.length === 0 || gpsLoading}
           className="px-4 py-2 rounded-md bg-green-600 text-white hover:bg-green-700 disabled:opacity-50 text-sm"
         >
           📥 Export Excel ({sorted.length})
@@ -239,11 +255,17 @@ export default function EngineOnPage() {
       />
 
       {/* Table */}
-{loadError && (
+      {loadError && (
         <div role="alert" className="mb-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{loadError}</div>
       )}
-      {loading ? (
+      {loadError ? null : loading ? (
         <div className="text-gray-500">Loading...</div>
+      ) : gps !== "all" && gpsLoading ? (
+        <div className="text-gray-500">กำลังโหลดข้อมูล GPS…</div>
+      ) : gps !== "all" && gpsFailed ? (
+        <div role="alert" className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+          โหลดข้อมูล GPS ไม่สำเร็จ ตัวกรอง GPS ใช้ไม่ได้ตอนนี้
+        </div>
       ) : (
         <EngineOnTable
           data={paginated}
@@ -252,12 +274,12 @@ export default function EngineOnPage() {
           sortKey={sortKey}
           sortDir={sortDir}
           onSort={toggleSort}
-          page={page}
+          page={safePage}
           pageSize={pageSize}
           total={total}
           totalPages={totalPages}
           onPageChange={setPage}
-          onPageSizeChange={setPageSize}
+          onPageSizeChange={(n) => { setPageSize(n); setPage(1) }}
         />
       )}
     </div>

@@ -57,6 +57,7 @@ export function EngineOnTable({
 
   return (
     <div className="bg-white rounded-xl border overflow-hidden">
+      <div className="overflow-x-auto">
       <table className="min-w-full text-sm">
         <thead className="bg-gray-100">
           <tr>
@@ -83,6 +84,13 @@ export function EngineOnTable({
         </thead>
 
         <tbody>
+          {data.length === 0 && (
+            <tr>
+              <td colSpan={13} className="p-8 text-center text-gray-500">
+                ไม่มีข้อมูลตามตัวกรองนี้ ลองเปลี่ยนเดือนหรือกดล้างตัวกรอง
+              </td>
+            </tr>
+          )}
           {data.map((r) => {
             const diffMin = r["ส่วนต่าง"] ?? 0
             const diffStr = r["ส่วนต่าง_hhmm"]
@@ -217,12 +225,19 @@ export function EngineOnTable({
           })}
         </tbody>
       </table>
+      </div>
 
       {/* Pagination */}
       <div className="flex justify-between items-center p-4 border-t bg-gray-50 text-sm">
         <span>
-          แสดง {(page - 1) * pageSize + 1}–
-          {Math.min(page * pageSize, total)} จาก {total}
+          {total === 0 ? (
+            "ไม่มีรายการ"
+          ) : (
+            <>
+              แสดง {(page - 1) * pageSize + 1}–
+              {Math.min(page * pageSize, total)} จาก {total}
+            </>
+          )}
         </span>
 
         <div className="flex items-center gap-2">
@@ -243,8 +258,8 @@ export function EngineOnTable({
           <Button size="sm" variant="outline" disabled={page === 1} onClick={() => onPageChange(1)}>⏮</Button>
           <Button size="sm" variant="outline" disabled={page === 1} onClick={() => onPageChange(page - 1)}>◀</Button>
           <span>{page} / {totalPages}</span>
-          <Button size="sm" variant="outline" disabled={page === totalPages} onClick={() => onPageChange(page + 1)}>▶</Button>
-          <Button size="sm" variant="outline" disabled={page === totalPages} onClick={() => onPageChange(totalPages)}>⏭</Button>
+          <Button size="sm" variant="outline" disabled={page >= totalPages} onClick={() => onPageChange(page + 1)}>▶</Button>
+          <Button size="sm" variant="outline" disabled={page >= totalPages} onClick={() => onPageChange(totalPages)}>⏭</Button>
         </div>
       </div>
     </div>
@@ -285,7 +300,7 @@ function Th({ children, onClick, center }: ThProps) {
   return (
     <th
       onClick={onClick}
-      className={`p-3 select-none ${
+      className={`p-3 select-none whitespace-nowrap ${
         onClick ? "cursor-pointer" : ""
       } ${center ? "text-center" : "text-left"}`}
     >
@@ -299,7 +314,7 @@ function Th({ children, onClick, center }: ThProps) {
 
 function Td({ children, center }: TdProps) {
   return (
-    <td className={`p-3 ${center ? "text-center" : ""}`}>
+    <td className={`p-3 whitespace-nowrap ${center ? "text-center" : ""}`}>
       {children}
     </td>
   )

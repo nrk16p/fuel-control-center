@@ -11,9 +11,12 @@ export async function GET(request: Request) {
     const db = client.db("analytics")
     const collection = db.collection("engineon_trip_summary")
 
+    // ค่าที่ไม่ใช่จำนวนเต็มไม่เอามากรอง (กัน NaN → ได้ผลว่างเปล่า)
+    const y = Number(year)
+    const m = Number(month)
     const query: any = {}
-    if (year) query.year = Number(year)
-    if (month) query.month = Number(month)
+    if (year && Number.isInteger(y)) query.year = y
+    if (month && Number.isInteger(m) && m >= 1 && m <= 12) query.month = m
 
     const data = await collection
       .find(query)
@@ -42,6 +45,7 @@ export async function GET(request: Request) {
         ประเภทยานพาหนะ:1
       })
       .sort({ Date: -1, TruckPlateNo: 1 })
+      .maxTimeMS(20000)
       .toArray()
 
     return NextResponse.json(data)
