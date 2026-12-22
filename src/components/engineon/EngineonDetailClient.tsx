@@ -73,29 +73,43 @@ export default function EngineonDetailClient({
       </div>
     )
   }
+  return <DetailView events={events} sourceLabel={sourceLabel} notice={notice} />
+}
 
+const plantOf = (e: RawEngineonData) => e.nearest_plant ?? "Unknown"
+
+// แยกออกมาเพื่อให้ hooks ไม่อยู่หลัง early return ด้านบน
+function DetailView({
+  events,
+  sourceLabel,
+  notice,
+}: {
+  events: RawEngineonData[]
+  sourceLabel: string
+  notice?: ReactNode
+}) {
   const [selected, setSelected] = useState<RawEngineonData>(events[0])
   const [plantFilter, setPlantFilter] = useState<string>("all")
   const [hoverId, setHoverId] = useState<string | null>(null)
 
-  /* ───── keep selected valid when filter changes ───── */
-  useEffect(() => {
-    if (!selected || !events.find((e) => e._id === selected._id)) {
-      setSelected(events[0])
-    }
-  }, [events, selected])
-
   /* 🌱 Unique plant list */
   const plants = useMemo(() => {
-    const unique = new Set(events.map((e) => e.nearest_plant ?? "Unknown"))
+    const unique = new Set(events.map(plantOf))
     return ["all", ...Array.from(unique)]
   }, [events])
 
-  /* 🔍 Filtered events */
+  /* 🔍 Filtered events — "Unknown" = แถวที่ไม่มี nearest_plant */
   const filteredEvents = useMemo(() => {
-    if (plantFilter === "all") return events
-    return events.filter((e) => e.nearest_plant === plantFilter)
-  }, [events, plantFilter])
+    if (plantFilter === "all" || !plants.includes(plantFilter)) return events
+    return events.filter((e) => plantOf(e) === plantFilter)
+  }, [events, plants, plantFilter])
+
+  /* ───── keep selected inside the filtered list when filter/events change ───── */
+  useEffect(() => {
+    if (filteredEvents.length && !filteredEvents.some((e) => e._id === selected._id)) {
+      setSelected(filteredEvents[0])
+    }
+  }, [filteredEvents, selected])
 
   /* 📊 Summary badge */
   const summary = useMemo(() => {
@@ -113,9 +127,9 @@ export default function EngineonDetailClient({
   }, [filteredEvents])
 
   return (
-    <div className="flex h-screen overflow-hidden bg-gray-50">
-      {/* ───────────────── Sidebar ───────────────── */}
-      <aside className="w-full md:w-[38%] lg:w-[30%] xl:w-[28%] bg-white border-r shadow-sm overflow-y-auto p-6 space-y-6">
+    <div className="flex flex-col md:flex-row h-screen overflow-hidden bg-gray-50">
+      {/* ───────────────── Sidebar (มือถือ: ครึ่งบน, แผนที่ครึ่งล่าง) ───────────────── */}
+      <aside className="w-full h-1/2 md:h-auto md:w-[38%] lg:w-[30%] xl:w-[28%] bg-white border-b md:border-b-0 md:border-r shadow-sm overflow-y-auto p-4 md:p-6 space-y-6">
         {/* Header */}
         <header className="sticky top-0 bg-white pb-2 border-b z-10">
           <h1 className="text-xl font-bold text-gray-900 mb-1 flex items-center gap-2">
@@ -278,7 +292,7 @@ export default function EngineonDetailClient({
       </aside>
 
       {/* ───────────────── Map ───────────────── */}
-      <main className="flex-1 relative">
+      <main className="flex-1 min-h-0 relative">
         <EngineonMapClient
           events={filteredEvents}
           activeId={selected._id}

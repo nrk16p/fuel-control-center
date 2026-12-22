@@ -4,7 +4,6 @@ import { useEffect, useMemo, useState } from "react"
 import { EngineOnTable } from "@/components/engineon/EngineOnTable"
 import { EngineOnFilters } from "@/components/engineon/EngineOnFilters"
 import type { EngineTripSummary, SortKey } from "@/components/engineon/types"
-import { exportEngineOnExcel } from "@/lib/exportEngineOnExcel"
 import { dayKey, rangeFor, rowProvider, type ProviderPayload } from "@/lib/gps-provider"
 import { errorText, fetchList } from "@/lib/fetch-list"
 
@@ -205,16 +204,30 @@ export default function EngineOnPage() {
   /* -------------------------------------------------
      Export
   ------------------------------------------------- */
-  const handleExport = () => {
-    exportEngineOnExcel(
-      sorted,
-      `engineon_${year !== "all" ? year : "all"}_${
-        month !== "all" ? month : "all"
-      }.xlsx`,
-      gpsData
-        ? (r) => rowProvider(gpsData, r.TruckPlateNo, dayKey(r.Date), r.version_type)?.label ?? "ไม่มี GPS"
-        : undefined
-    )
+  const [exporting, setExporting] = useState(false)
+  const handleExport = async () => {
+    setExporting(true)
+    try {
+      // xlsx ก้อนใหญ่ — โหลดตอนกดเท่านั้น
+      const { exportEngineOnExcel } = await import("@/lib/exportEngineOnExcel")
+      exportEngineOnExcel(
+        sorted,
+        `engineon_${year !== "all" ? year : "all"}_${
+          month !== "all" ? month : "all"
+        }.xlsx`,
+        (r) => {
+          // นอกช่วงที่ดึง GPS มา (เช่น "ทุกปี") หรือโหลด GPS ไม่ได้ = ไม่รู้ ไม่ใช่ "ไม่มี GPS"
+          const day = dayKey(r.Date)
+          const known = gpsData != null && day >= gpsRange.from && day <= gpsRange.to
+          const one = rowProvider(known ? gpsData : null, r.TruckPlateNo, day, r.version_type)
+          return one?.label ?? (known ? "ไม่มี GPS" : "ไม่ทราบ")
+        }
+      )
+    } catch {
+      alert("ส่งออก Excel ไม่สำเร็จ ลองใหม่อีกครั้ง")
+    } finally {
+      setExporting(false)
+    }
   }
 
   /* -------------------------------------------------
@@ -230,7 +243,7 @@ export default function EngineOnPage() {
 
         <button
           onClick={handleExport}
-          disabled={sorted.length === 0 || gpsLoading}
+          disabled={sorted.length === 0 || gpsLoading || exporting}
           className="px-4 py-2 rounded-md bg-green-600 text-white hover:bg-green-700 disabled:opacity-50 text-sm"
         >
           📥 Export Excel ({sorted.length})

@@ -1,20 +1,28 @@
 import * as XLSX from "xlsx"
 import { saveAs } from "file-saver"
 import type { EngineTripSummary } from "@/components/engineon/types"
-import { dayKey } from "@/lib/gps-provider"
+import { thaiDateKey } from "@/lib/thai-time"
+
+/** วันที่ตามเวลาไทย "dd/mm/yyyy" — ค่าที่อ่านไม่ได้ส่งคืนตามเดิม */
+function excelDate(d: string): string {
+  const ts = Date.parse(d)
+  if (!Number.isFinite(ts)) return d ?? ""
+  const [y, m, day] = thaiDateKey(ts).split("-")
+  return `${day}/${m}/${y}`
+}
 
 export function exportEngineOnExcel(
   rows: EngineTripSummary[],
   filename = "engineon-summary.xlsx",
-  gpsOf?: (r: EngineTripSummary) => string
+  gpsOf: (r: EngineTripSummary) => string
 ) {
   if (!rows || rows.length === 0) return
 
   // 🔁 map data → column ที่อยาก export
   const data = rows.map((r) => ({
-    วันที่: dayKey(r.Date),
+    วันที่: excelDate(r.Date),
     ทะเบียน: r.TruckPlateNo,
-    ...(gpsOf ? { GPS: gpsOf(r) } : {}),
+    GPS: gpsOf(r),
     คนขับ: r.Supervisor ?? "",
     "Engine-On นอกแพลนท์ (นาที)": r.total_engine_on_min_not_plant ?? "",
     "Engine-On นอกแพลนท์": r.not_plant_hhmm ?? "",
