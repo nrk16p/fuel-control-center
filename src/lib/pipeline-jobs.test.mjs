@@ -100,3 +100,45 @@ test("durations for the last-runs table", () => {
   assert.equal(formatDuration(5400), "1.5 ชม.")
   assert.equal(formatDuration(null), "-")
 })
+
+import { checkRange, jobLogTime, validatePayload } from "./pipeline-jobs.ts"
+
+test("jobLogTime reads offset-less backend timestamps as UTC", () => {
+  assert.equal(jobLogTime("2026-12-22T03:00:00.123000"), Date.parse("2026-12-22T03:00:00.123Z"))
+  assert.equal(jobLogTime("2026-12-22T10:00:00+07:00"), Date.parse("2026-12-22T03:00:00Z"))
+  assert.equal(jobLogTime("2026-12-22T03:00:00Z"), Date.parse("2026-12-22T03:00:00Z"))
+  assert.equal(jobLogTime(undefined), 0)
+  assert.equal(jobLogTime("garbage"), 0)
+})
+
+test("validatePayload rejects long, reversed or malformed ranges and odd values", () => {
+  assert.deepEqual(validatePayload("engineon", { start_date: "01/12/2026", end_date: "07/12/2026", max_distance: 200, save_raw: true }), [])
+  assert.equal(validatePayload("engineon", { start_date: "01/12/2026", end_date: "30/12/2026" }).length, 1)
+  assert.equal(validatePayload("engineon", { start_date: "05/12/2026", end_date: "01/12/2026" }).length, 1)
+  assert.equal(validatePayload("engineon", { start_date: "2026-12-01", end_date: "2026-12-02" }).length, 1)
+  assert.equal(validatePayload("fuel-series-besttech", { start_date: "01/01/2025", end_date: "01/01/2027", force: "1" }).length, 1)
+  assert.deepEqual(validatePayload("rmc-compensation", { start: "2026-12-01", end: "2026-12-14" }), [])
+  assert.equal(validatePayload("rmc-compensation", { start: "2026-12-01" }).length, 1)
+  assert.deepEqual(validatePayload("fuel-tanks", { calib_from: "2026-01-01", calib_to: "2026-12-31" }), [])
+  assert.equal(validatePayload("overspeed", { plates: ["a"] }).length, 1)
+})
+
+test("validatePayload checks year/month for monthly pipelines", () => {
+  assert.deepEqual(validatePayload("drivercost", { year: "2026", month: "1" }), [])
+  assert.deepEqual(validatePayload("engineon-trip-summary", { year: 2026, month: 12 }), [])
+  assert.equal(validatePayload("engineon-trip-summary", { year: 0, month: 12 }).length, 1)
+  assert.equal(validatePayload("drivercost", { month: "13" }).length, 2)
+  assert.deepEqual(validatePayload("vehiclemaster", {}), [])
+})
+
+test("buildRun payloads pass validatePayload", () => {
+  for (const j of JOBS) {
+    const plan = buildRun(j, initialForm(j), new Date("2026-10-06T05:00:00Z"))
+    assert.equal(plan.ok, true)
+    assert.deepEqual(validatePayload(j.type, plan.payload), [])
+    for (const f of plan.followUps) assert.deepEqual(validatePayload(f.type, f.payload), [])
+  }
+  const errors = []
+  checkRange("2026-12-01", "2026-12-08", "x", 7, errors)
+  assert.equal(errors.length, 1)
+})

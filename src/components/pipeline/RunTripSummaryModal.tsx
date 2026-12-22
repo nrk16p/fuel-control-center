@@ -3,6 +3,7 @@
 import { useState } from "react"
 import BaseRunModal from "./BaseRunModal"
 import { runEngineOnTripSummary } from "@/lib/etlApi"
+import { thaiDateKey } from "@/lib/thai-time"
 
 interface Props {
   open: boolean
@@ -11,10 +12,16 @@ interface Props {
 }
 
 export default function RunTripSummaryModal({ open, onClose, onQueue }: Props) {
-  const [year, setYear] = useState(2025)
-  const [month, setMonth] = useState(12)
+  // ค่าเริ่มต้น = เดือนปัจจุบันตามเวลาไทย (เดิมตายตัว 12/2025)
+  const [year, setYear] = useState(() => Number(thaiDateKey(Date.now()).slice(0, 4)))
+  const [month, setMonth] = useState(() => Number(thaiDateKey(Date.now()).slice(5, 7)))
 
   const handleQueue = () => {
+    if (!Number.isInteger(year) || year < 2020 || year > 2100 || month < 1 || month > 12) {
+      alert("❗ ปีต้องเป็น ค.ศ. 4 หลัก (เช่น 2026) และเดือน 1–12")
+      return
+    }
+
     onQueue(() => runEngineOnTripSummary({ year, month }))
     onClose()
   }

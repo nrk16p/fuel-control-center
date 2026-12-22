@@ -176,7 +176,7 @@ export function monthsBetween(startIso: string, endIso: string): { year: number;
   return out
 }
 
-function checkRange(startIso: string, endIso: string, label: string, maxDays: number | undefined, errors: string[]) {
+export function checkRange(startIso: string, endIso: string, label: string, maxDays: number | undefined, errors: string[]) {
   if (!ISO.test(startIso) || !ISO.test(endIso)) {
     errors.push(`${label}: ต้องเลือกทั้งวันเริ่มและวันสิ้นสุด`)
     return
@@ -253,6 +253,66 @@ export function buildRun(job: JobDef, form: FormState, now: Date = new Date()): 
     }
   }
   return { ok: true, payload, followUps }
+}
+
+const DMY = /^(\d{2})\/(\d{2})\/(\d{4})$/
+const dmyToIso = (v: string) => {
+  const m = DMY.exec(v)
+  return m ? `${m[3]}-${m[2]}-${m[1]}` : ""
+}
+
+/**
+ * Server-side check of a proxy payload (after pickAllowed). The browser forms validate too, but the
+ * proxy is the only gate in front of the single backend runner, so ranges and periods are re-checked.
+ * Returns the error list; empty = OK to forward.
+ */
+export function validatePayload(type: string, params: Record<string, unknown>): string[] {
+  const errors: string[] = []
+  for (const [k, v] of Object.entries(params)) {
+    if (!["string", "number", "boolean"].includes(typeof v)) errors.push(`${k}: ค่าต้องเป็นข้อความหรือตัวเลข`)
+  }
+  if (errors.length) return errors
+
+  const job = JOBS.find((j) => j.type === type)
+  const str = (k: string) => (typeof params[k] === "string" ? (params[k] as string).trim() : "")
+  const pair = (startKey: string, endKey: string, dmy: boolean, maxDays: number | undefined, label: string) => {
+    if (params[startKey] === undefined && params[endKey] === undefined) return
+    const conv = (v: string) => (dmy ? dmyToIso(v) : v)
+    const start = conv(str(startKey))
+    const end = conv(str(endKey))
+    if (!ISO.test(start) || !ISO.test(end) || Number.isNaN(Date.parse(start)) || Number.isNaN(Date.parse(end))) {
+      errors.push(`${label}: ต้องส่งทั้งวันเริ่มและวันสิ้นสุด${dmy ? " (dd/mm/yyyy)" : " (yyyy-mm-dd)"}`)
+      return
+    }
+    checkRange(start, end, label, maxDays, errors)
+  }
+
+  if (job) {
+    pair("start_date", "end_date", job.dateFormat === "dmy", job.maxDays, "ช่วงวันที่")
+    pair("start", "end", false, job.maxDays, "ช่วงวันที่")
+    pair("calib_from", "calib_to", false, undefined, "ช่วงเทียบสองกล่อง")
+    if (params.date !== undefined && (!ISO.test(str("date")) || Number.isNaN(Date.parse(str("date"))))) {
+      errors.push("วันเดียว: วันที่ไม่ถูกต้อง")
+    }
+  }
+  if (type === "drivercost" || type === "engineon-trip-summary") {
+    const year = Number(params.year)
+    const month = Number(params.month)
+    if (!Number.isInteger(year) || year < 2020 || year > 2100) errors.push("ปีต้องเป็น ค.ศ. 2020–2100")
+    if (!Number.isInteger(month) || month < 1 || month > 12) errors.push("เดือนต้องเป็น 1–12")
+  }
+  return errors
+}
+
+/**
+ * etl_jobs.created_at as epoch ms. The backend serialises BSON dates without an offset
+ * ("2026-12-22T03:00:00.123000"), which Date.parse would read as browser-local time — it is UTC.
+ */
+export function jobLogTime(raw: unknown): number {
+  if (raw === undefined || raw === null || raw === "") return 0
+  const text = String(raw)
+  const ms = Date.parse(/[zZ]|[+-]\d\d:?\d\d$/.test(text) || !/T\d/.test(text) ? text : `${text}Z`)
+  return Number.isNaN(ms) ? 0 : ms
 }
 
 /** `/api/etl_jobs` filters: `?job_type=overspeed&limit=5` (limit 1–200, default 50). */

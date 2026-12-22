@@ -15,6 +15,8 @@ interface EtlJob {
   end_time?: string
   duration_sec?: number
   records?: number
+  /** drivercost_ticket / engineon_trip_summary / vehiclemaster log their count as rows */
+  rows?: number
   error?: string | null
 }
 
@@ -83,7 +85,7 @@ export default function EtlJobsModal({
                         : "-"}
                     </td>
                     <td className="p-2 border text-right">
-                      {j.records?.toLocaleString() ?? "-"}
+                      {(j.records ?? j.rows)?.toLocaleString() ?? "-"}
                     </td>
                     <td className="p-2 border">
                       {j.start_time

@@ -2,7 +2,7 @@ import { NextResponse } from "next/server"
 import { getServerSession } from "next-auth"
 
 import { authOptions } from "@/lib/auth"
-import { TYPE_MAP, pickAllowed } from "@/lib/pipeline-jobs"
+import { TYPE_MAP, pickAllowed, validatePayload } from "@/lib/pipeline-jobs"
 
 /**
  * Proxy to the api-ncac pipeline framework — keeps PIPELINE_API_KEY server-side.
@@ -42,6 +42,10 @@ export async function POST(req: Request, ctx: Ctx) {
   const params = Object.fromEntries(
     Object.entries(pickAllowed(type, body)).filter(([k]) => !STRIP_KEYS.has(k))
   )
+  const invalid = validatePayload(type, params)
+  if (invalid.length) {
+    return NextResponse.json({ error: invalid.join(" · ") }, { status: 400 })
+  }
 
   try {
     const res = await fetch(`${NCAC_BASE}/pipeline/run/${ncacType}`, {
@@ -83,7 +87,10 @@ export async function GET(_req: Request, ctx: Ctx) {
 
   try {
     const res = await fetch(`${NCAC_BASE}/pipeline/status/${ncacType}`, { cache: "no-store" })
-    const data = await res.json()
+    const data = await res.json().catch(() => ({}))
+    if (!res.ok) {
+      return NextResponse.json({ error: data?.detail ?? `status ${res.status}` }, { status: res.status })
+    }
     return NextResponse.json(data)
   } catch (e: any) {
     return NextResponse.json({ error: e?.message ?? "Status fetch failed" }, { status: 502 })

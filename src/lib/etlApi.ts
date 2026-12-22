@@ -8,6 +8,8 @@
  * `type` is any key of TYPE_MAP in lib/pipeline-jobs.
  */
 
+import { jobLogTime } from "./pipeline-jobs"
+
 export type PipelineStatus = {
   status: "running" | "success" | "failed"
   error?: string
@@ -19,6 +21,9 @@ export type PipelineStatus = {
 const START_GRACE_MS = 60_000
 /** clock-skew slack when matching last_run.created_at against trigger time */
 const SKEW_MS = 60_000
+/** backend idle but our job log still says "running" for this long → the run died (backend restart) */
+const STALE_RUNNING_MS = 60_000
+const staleSince = new Map<string, number>()
 
 /* -----------------------------
    Health
@@ -53,13 +58,27 @@ async function status(type: string, jobId: string): Promise<PipelineStatus> {
   if (!res.ok) throw new Error(`status ${res.status}`)
   const data = await res.json()
 
-  if (data?.running) return { status: "running" }
+  if (data?.running) {
+    staleSince.delete(jobId)
+    return { status: "running" }
+  }
 
   const lastRun = data?.last_run
-  const createdAt = lastRun?.created_at ? Date.parse(lastRun.created_at) : 0
+  const createdAt = jobLogTime(lastRun?.created_at) || jobLogTime(lastRun?.start_time)
 
   // job log written after our trigger → that's our run
   if (lastRun && createdAt >= triggeredAt - SKEW_MS) {
+    if (lastRun.status === "running") {
+      // the job log is finished before the subprocess exits, so idle + "running" means the run was killed
+      const first = staleSince.get(jobId) ?? Date.now()
+      staleSince.set(jobId, first)
+      if (Date.now() - first > STALE_RUNNING_MS) {
+        staleSince.delete(jobId)
+        return { status: "failed", error: "งานหยุดกลางคัน (backend อาจรีสตาร์ต) ดูผลใน ETL Jobs" }
+      }
+      return { status: "running" }
+    }
+    staleSince.delete(jobId)
     return {
       status: lastRun.status, // "running" | "success" | "failed"
       error: lastRun.error ?? undefined,

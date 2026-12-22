@@ -4,6 +4,7 @@ import { useState } from "react"
 import BaseRunModal from "./BaseRunModal"
 import { runEngineOn } from "@/lib/etlApi"
 import { toDMY } from "@/lib/date"
+import { JOBS, checkRange } from "@/lib/pipeline-jobs"
 
 interface Props {
   open: boolean
@@ -22,6 +23,12 @@ export default function RunEngineOnModal({
   const handleQueue = () => {
     if (!startDate || !endDate) {
       alert("❗ Please select start & end date")
+      return
+    }
+    const errors: string[] = []
+    checkRange(startDate, endDate, "ช่วงวันที่", JOBS.find((j) => j.type === "engineon")?.maxDays, errors)
+    if (errors.length) {
+      alert(`❗ ${errors.join("\n")}`)
       return
     }
 

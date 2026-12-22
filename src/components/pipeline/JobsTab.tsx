@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react"
 import dayjs from "dayjs"
 import { Button } from "@/components/ui/button"
+import { errorText } from "@/lib/fetch-list"
 import { JOBS, formatDuration, type JobDef } from "@/lib/pipeline-jobs"
 import RunJobModal, { type QueueFn } from "./RunJobModal"
 
@@ -12,6 +13,7 @@ interface EtlRun {
   start_time?: string
   duration_sec?: number | null
   records?: number
+  rows?: number
   error?: string | null
 }
 
@@ -45,16 +47,24 @@ export default function JobsTab({ onQueue, refreshKey }: { onQueue: QueueFn; ref
 /** Last 5 etl_jobs rows of one pipeline; refetched whenever a queued run finishes (refreshKey). */
 function RecentRuns({ jobType, refreshKey }: { jobType: string; refreshKey: number }) {
   const [runs, setRuns] = useState<EtlRun[] | null>(null)
+  const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
     let alive = true
     fetch(`/api/etl_jobs?job_type=${encodeURIComponent(jobType)}&limit=5`, { cache: "no-store" })
-      .then((r) => (r.ok ? r.json() : []))
-      .then((rows) => {
-        if (alive) setRuns(Array.isArray(rows) ? rows : [])
+      .then((r) => {
+        if (!r.ok) throw new Error(`status ${r.status}`)
+        return r.json()
       })
-      .catch(() => {
-        if (alive) setRuns([])
+      .then((rows) => {
+        if (!alive) return
+        setError(null)
+        setRuns(Array.isArray(rows) ? rows : [])
+      })
+      .catch((err) => {
+        if (!alive) return
+        setError(errorText(err) ?? "โหลดไม่สำเร็จ")
+        setRuns([])
       })
     return () => {
       alive = false
@@ -62,6 +72,7 @@ function RecentRuns({ jobType, refreshKey }: { jobType: string; refreshKey: numb
   }, [jobType, refreshKey])
 
   if (runs === null) return <p className="text-xs text-gray-400">กำลังโหลดประวัติ…</p>
+  if (error) return <p className="text-xs text-red-600">โหลดประวัติไม่ได้ ({error})</p>
   if (runs.length === 0) return <p className="text-xs text-gray-400">ยังไม่มีประวัติการรัน</p>
 
   return (
@@ -83,7 +94,7 @@ function RecentRuns({ jobType, refreshKey }: { jobType: string; refreshKey: numb
             </td>
             <td>{r.start_time ? dayjs(r.start_time).format("DD/MM HH:mm") : "-"}</td>
             <td>{formatDuration(r.duration_sec)}</td>
-            <td className="text-right">{typeof r.records === "number" ? r.records.toLocaleString() : "-"}</td>
+            <td className="text-right">{(r.records ?? r.rows)?.toLocaleString() ?? "-"}</td>
           </tr>
         ))}
       </tbody>

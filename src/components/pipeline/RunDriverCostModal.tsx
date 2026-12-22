@@ -52,10 +52,10 @@ export default function RunDriverCostModal({ open, onClose, onQueue }: Props) {
             className="mt-1 w-full border rounded px-3 py-2 text-sm"
           >
             {Array.from({ length: 12 }).map((_, i) => {
-              const mm = String(i + 1).padStart(2, "0")
+              const m = String(i + 1)
               return (
-                <option key={mm} value={mm}>
-                  {mm}
+                <option key={m} value={m}>
+                  {m.padStart(2, "0")}
                 </option>
               )
             })}
