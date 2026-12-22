@@ -14,9 +14,14 @@ test("a list comes back as is", async () => {
   assert.deepEqual(await fetchList("/api/x"), [{ a: 1 }])
 })
 
-test("a 500 with {error} throws the server's words instead of reaching .map", async () => {
-  respond(500, { error: "Failed to fetch fuel detection data" })
-  await assert.rejects(fetchList("/api/x"), /Failed to fetch fuel detection data/)
+test("a 500 with a Thai {error} throws the server's words instead of reaching .map", async () => {
+  respond(500, { error: "ช่วงวันที่ไม่ถูกต้อง" })
+  await assert.rejects(fetchList("/api/x"), /ช่วงวันที่ไม่ถูกต้อง/)
+})
+
+test("a 500 with an English {error} shows the Thai refresh hint instead", async () => {
+  respond(500, { error: "Failed to fetch overspeed" })
+  await assert.rejects(fetchList("/api/x"), (e) => /\(500\) ลองรีเฟรชอีกครั้ง/.test(e.message) && !/Failed/.test(e.message))
 })
 
 test("a 504 HTML page throws a readable message", async () => {

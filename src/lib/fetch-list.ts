@@ -1,11 +1,14 @@
 /** อ่าน JSON จาก /api อย่างปลอดภัย: ถ้า API ตอบ error หรือไม่ใช่รายการ จะโยน Error ข้อความไทย
  *  แทนที่จะปล่อย {error} เข้าไปในหน้าแล้ว .map / .filter พังทั้งหน้า */
 
+const THAI = /[\u0E00-\u0E7F]/
+
 export function apiErrorText(body: unknown, status: number): string {
   if (body && typeof body === "object") {
     const b = body as { error?: unknown; message?: unknown }
-    if (typeof b.error === "string" && b.error) return `โหลดข้อมูลไม่สำเร็จ: ${b.error}`
-    if (typeof b.message === "string" && b.message) return `โหลดข้อมูลไม่สำเร็จ: ${b.message}`
+    // แสดงคำจาก server เฉพาะที่เป็นภาษาไทย ข้อความอังกฤษอย่าง "Failed to fetch ..." พนักงานอ่านไม่รู้เรื่อง
+    if (typeof b.error === "string" && THAI.test(b.error)) return `โหลดข้อมูลไม่สำเร็จ: ${b.error}`
+    if (typeof b.message === "string" && THAI.test(b.message)) return `โหลดข้อมูลไม่สำเร็จ: ${b.message}`
   }
   return `โหลดข้อมูลไม่สำเร็จ (${status}) ลองรีเฟรชอีกครั้ง`
 }
