@@ -226,6 +226,7 @@ export default function DocsPage() {
           {[
             ["🔥 Engine-On", "/engineon", "analytics.engineon_trip_summary", "ลิตรน้ำมันส่วนเกินต่อคัน/วัน + แผนที่ event · filter เดือน/ปี · export Excel"],
             ["⛽ Fuel Detection", "/fueldetection", "terminus.driving_log + analytics.fuel_drop_reviews", "กราฟระดับน้ำมัน เลือกช่วงรีวิวเอง · decision 4 แบบ (suspicious บังคับใส่ note) · เฉพาะทะเบียนกลุ่มเสี่ยง"],
+            ["🔎 เช็กกราฟรถวิ่ง", "/fuel-status", "/api/fuel/status-check (mena-backend-services) + gps_series", "เทียบสถานะรถใน ATMS กับกราฟน้ำมันจากกล่อง Besttech / Terminus รายวัน · กดแถวดูกราฟของวันนั้น"],
             ["📊 Dashboard", "/dashboard", "analytics.fuel_drop_reviews", "KPI งานรีวิว + โดนัท decision + heatmap ปฏิทิน (0/≤2/≤5/≤10/>10 รีวิวต่อวัน)"],
             ["🗺️ Smart Distance", "/smartdistance", "analytics.smartdistance + raw_smartdistance", "เทียบระยะตั๋ว (RMC) vs GPS vs OSRM ขาไป/กลับ · replay เส้นทาง · is_split_trip = แถวแดง"],
             ["🚨 Over-Speed", "/overspeed", "analytics.overspeed", "ช่วงขับเร็วเกินต่อคัน (avg/max/weighted speed + speed_group) · export Excel หัวตารางไทย"],
@@ -265,7 +266,7 @@ export default function DocsPage() {
       </Section>
 
       <footer className="text-center text-xs text-gray-400 pb-4">
-        อัปเดต 31/07/2026 · รายละเอียดเชิงลึก (สูตร, field, known issues) อยู่ใน docs/LOGIC.md
+        อัปเดต 22/12/2026 · รายละเอียดเชิงลึก (สูตร, field, known issues) อยู่ใน docs/LOGIC.md
       </footer>
     </div>
   )
