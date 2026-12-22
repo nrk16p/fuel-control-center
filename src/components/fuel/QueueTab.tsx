@@ -80,10 +80,9 @@ export function QueueTab() {
   const events = list.error ? [] : (list.data?.events ?? []).map(withDecided)
   const ids = events.map((e) => e._id)
   const more = list.data && !list.error ? nextLimit(limit, list.data.total) : null
-  // เหตุการณ์ที่เลือกอาจไม่อยู่ในรายการ (กดจาก "ตรวจก่อน" หรือลิงก์ ?event=) — แผงจะโหลดเองจาก id
-  const listed =
-    events.find((e) => e._id === selectedId) ?? summary.data?.checkFirst.find((e) => e._id === selectedId) ?? null
-  const selected = listed ? withDecided(listed) : null
+  // เหตุการณ์ที่เลือกอาจไม่อยู่ในรายการ (กดจาก "ตรวจก่อน" หรือลิงก์ ?event=) — ตอนนั้นใช้ตัวที่แผงโหลดมา
+  // (ไม่ใช้แถว "ตรวจก่อน" เพราะเป็นข้อมูลตอนโหลดหน้า อาจเก่ากว่าแผง)
+  const selected = events.find((e) => e._id === selectedId) ?? null
   const shownFilters: QueueFilters = {
     ...filters,
     from: filters.from || list.data?.filter.from || "",
@@ -111,6 +110,7 @@ export function QueueTab() {
         setPendingLoss(false)
         setPanelTick((t) => t + 1)
         list.reload()
+        summary.reload()
         return
       }
       setError(failed.error)
