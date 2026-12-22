@@ -12,13 +12,20 @@ export async function GET(request: Request) {
     const monthParam = searchParams.get("months") 
     const plate = searchParams.get("plate")
   
+    // จำกัดปี 2020..ปีหน้า ไม่เกิน 5 ปี — กันคำขอที่ใส่ปีมาเป็นร้อยจนสร้าง $or หลายพันข้อ
+    const curYear = new Date().getFullYear()
     const years = yearsParam
-      ? yearsParam.split(',').map(y => parseInt(y.trim())).filter(y => !isNaN(y))
-      : [new Date().getFullYear()]
+      ? [...new Set(yearsParam.split(',').map(y => parseInt(y.trim())))]
+          .filter(y => !isNaN(y) && y >= 2020 && y <= curYear + 1)
+          .slice(0, 5)
+      : [curYear]
+    if (years.length === 0) {
+      return NextResponse.json({ error: "years ต้องอยู่ระหว่าง 2020 ถึงปีหน้า" }, { status: 400 })
+    }
 
       // monthParam = 1,2,3,4,5,6,7,8,9,10,11,12
     const months = monthParam
-      ? monthParam.split(',').map(m => parseInt(m.trim())).filter(m => !isNaN(m) && m >= 1 && m <= 12)
+      ? [...new Set(monthParam.split(',').map(m => parseInt(m.trim())))].filter(m => !isNaN(m) && m >= 1 && m <= 12)
       : []
 
     const client = await clientPromise
@@ -36,7 +43,10 @@ export async function GET(request: Request) {
         $or: dateQueries,
         plate: plate ? { $regex: escapeRegex(plate.trim()), $options: "i" } : { $exists: true },
       })
+      // แดชบอร์ดใช้แค่ช่องเหล่านี้ (_id + revision_of ไว้ตัดรีวิวที่ถูกแก้ทับ) — ไม่ส่ง reviewer/note ออกไป
+      .project({ plate: 1, decision: 1, fuel_diff: 1, created_at: 1, revision_of: 1 })
       .sort({ created_at: -1 })
+      .maxTimeMS(10000)
       .toArray()
 
     // รีวิวจากหน้าใหม่ใช้คำตัดสินชุดใหม่ — แปลงเป็นคำเดิมให้กราฟ/ตัวนับของแดชบอร์ดนับต่อได้

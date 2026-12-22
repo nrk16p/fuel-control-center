@@ -11,11 +11,15 @@ export async function GET(request: Request) {
     const plate = searchParams.get("plate") || ""
 
     // Parse years (comma-separated, e.g., "2024,2025,2026")
+    const curYear = new Date().getFullYear()
     const years = yearsParam
-      ? yearsParam.split(',').map(y => parseInt(y.trim())).filter(y => !isNaN(y))
-      : [new Date().getFullYear()]
-
-    console.log("GET years, plate:", years, plate)
+      ? [...new Set(yearsParam.split(',').map(y => parseInt(y.trim())))]
+          .filter(y => !isNaN(y) && y >= 2020 && y <= curYear + 1)
+          .slice(0, 5)
+      : [curYear]
+    if (years.length === 0) {
+      return NextResponse.json({ error: "years ต้องอยู่ระหว่าง 2020 ถึงปีหน้า" }, { status: 400 })
+    }
 
     const client = await clientPromise
     const db = client.db("atms")
@@ -24,9 +28,12 @@ export async function GET(request: Request) {
     const data = await col
       .find({
         year: { $in: years },
-        plateh: plate ? { $regex: escapeRegex(plate.trim()), $options: "i" } : { $exists: true },
+        ...(plate.trim() ? { plateh: { $regex: escapeRegex(plate.trim()), $options: "i" } } : {}),
       })
+      .project({ driver: 1, plateh: 1, truckno: 1, month: 1, year: 1 })
       .sort({ year: -1, month: -1, driver: 1 })
+      .limit(5000)
+      .maxTimeMS(10000)
       .toArray()
 
     return NextResponse.json(data)

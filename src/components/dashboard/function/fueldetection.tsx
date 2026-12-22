@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
-import { thaiDateKey } from "@/lib/thai-time"
+import { daySpan, thaiDateKey } from "@/lib/thai-time"
 import { AlertCircle, Droplets,Clock, ClipboardCheck } from "lucide-react";
-import {  Bar, Doughnut } from 'react-chartjs-2'
+import { Doughnut } from 'react-chartjs-2'
 import {
     Chart as ChartJS,
     CategoryScale,
@@ -31,7 +31,7 @@ ChartJS.register(
 )
 
 const ChartSkeleton = () => (
-    <div className="flex flex-col items-center justify-center h-full space-y-4 animate-pulse">
+    <div className="flex flex-col items-center justify-center h-full space-y-4">
         <div className="w-full max-w-md space-y-3">
             <div className="h-40 bg-gray-200 rounded-lg"></div>
             <div className="flex justify-center space-x-2">
@@ -40,11 +40,11 @@ const ChartSkeleton = () => (
                 <div className="h-3 w-20 bg-gray-200 rounded"></div>
             </div>
         </div>
-        <p className="text-sm text-gray-400 mt-2">ไม่มีข้อมูล . . .</p>
+        <p className="text-sm text-gray-400 mt-2">ไม่มีรีวิวในช่วงที่เลือก</p>
     </div>
 )
 
-const CalendarHeatmap = ({ data, selectedMonths }: { data: any[]; selectedMonths?: number[] }) => {
+const CalendarHeatmap = ({ data, selectedMonths, selectedYears }: { data: any[]; selectedMonths?: number[]; selectedYears?: number[] }) => {
     const activityByDate: { [key: string]: { count: number; items: any[] } } = {};
 
     data.forEach((item: any) => {
@@ -59,18 +59,17 @@ const CalendarHeatmap = ({ data, selectedMonths }: { data: any[]; selectedMonths
         }
     });
 
+    // ครอบทุกปีที่เลือก (เลือกได้หลายปี) — เดิมเอาแค่ปีของรีวิวล่าสุด ปีเก่าเลยหายจากปฏิทิน
     const getDateRange = () => {
-        const datesWithData = data
-            .filter((item: any) => item.created_at)
-            .map((item: any) => new Date(item.created_at));
+        let years = (selectedYears ?? []).filter((y) => Number.isFinite(y));
+        if (years.length === 0) {
+            years = data
+                .filter((item: any) => item.created_at)
+                .map((item: any) => Number(thaiDateKey(new Date(item.created_at).getTime()).slice(0, 4)));
+        }
 
-        const sortedDates = datesWithData.sort((a: Date, b: Date) => a.getTime() - b.getTime());
-
-        const latestDate = new Date(sortedDates[sortedDates.length - 1]);
-        const latestYear = latestDate.getFullYear();
-
-        const startDate = new Date(latestYear, 0, 1);
-        const endDate = new Date(latestYear, 11, 31);
+        const startDate = new Date(Math.min(...years), 0, 1);
+        const endDate = new Date(Math.max(...years), 11, 31);
 
         return { startDate, endDate };
     };
@@ -215,34 +214,35 @@ export const FuelDetectionDashboard = ({ data, filters }: { data?: any; filters?
 
     if (!data || !data.fuelDetection ) return null;
 
+    // รีวิวที่ถูกแก้ทับแล้ว (มีรีวิวใหม่ชี้ revision_of มาหา) ไม่นับ — ให้ตรงกับหน้าแรก (HeroStats)
+    // ข้อจำกัด: ถ้ารีวิวแก้ทับบันทึกนอกช่วงที่เลือก จะยังเห็นอันเก่า เหมือน HeroStats
+    const superseded = new Set(data.fuelDetection.map((r: any) => r.revision_of).filter(Boolean).map(String));
+    const rows = data.fuelDetection.filter((r: any) => !superseded.has(String(r._id)));
+
     // TOTAL REVIEWS - จำนวนรายการที่ review แล้วทั้งหมด
-    const total_reviews = data.fuelDetection.length || 0;
+    const total_reviews = rows.length || 0;
 
-    // ACTIVITY
-    const total_Reviews = new Set(data.fuelDetection.map((item: any) => item.plate)).size || 0;
+    // SUSPICIOUS VEHICLES — นับคันไม่ซ้ำ ไม่ใช่จำนวนรีวิว
 
-    // SUSPICIOUS VEHICLES
-
-    const suspicious_vehicles = data.fuelDetection.filter((item: any) => item.decision === 'reviewed_suspicious').length || 0;
+    const suspicious_vehicles = new Set(rows.filter((item: any) => item.decision === 'reviewed_suspicious').map((item: any) => item.plate)).size;
 
     // FUEL DIFFERENCE TOTAL
 
-    const fuel_difference_suspicious = data.fuelDetection.filter((item: any) => item.decision === 'reviewed_suspicious').reduce((sum: number, item: any) => sum + (item.fuel_diff || 0), 0).toFixed(1) || '0.0';
+    const fuel_difference_suspicious = rows.filter((item: any) => item.decision === 'reviewed_suspicious').reduce((sum: number, item: any) => sum + (item.fuel_diff || 0), 0).toFixed(1) || '0.0';
 
     // Calculate days since last action
     const getLastActionInfo = () => {
-        if (data.fuelDetection.length === 0) return null;
+        if (rows.length === 0) return null;
 
-        const sortedData = [...data.fuelDetection]
+        const sortedData = [...rows]
             .filter((item: any) => item.created_at)
             .sort((a: any, b: any) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
 
         if (sortedData.length === 0) return null;
 
         const lastActionDate = new Date(sortedData[0].created_at);
-        const today = new Date();
-        const diffTime = Math.abs(today.getTime() - lastActionDate.getTime());
-        const diffDays = Math.floor(diffTime / (1000 * 60 * 60 * 24));
+        // เทียบวันตามปฏิทินไทย ไม่ใช่ปัดทีละ 24 ชม. (รีวิว 22:00 เมื่อวาน ดูตอน 08:00 ต้องเป็น "เมื่อวาน")
+        const diffDays = Math.max(0, daySpan(thaiDateKey(lastActionDate.getTime()), thaiDateKey(Date.now())) - 1);
 
         return {
             date: lastActionDate,
@@ -253,18 +253,11 @@ export const FuelDetectionDashboard = ({ data, filters }: { data?: any; filters?
 
     const lastAction = getLastActionInfo();
 
-    const dataFuelDiffData = data.fuelDetection
-        .sort((a: any, b: any) => b.fuel_diff - a.fuel_diff)
-        .map((item: any) => ({
-            driver: item.plate,
-            diff: item.fuel_diff,
-            duration: item.duration_min
-        }));
-
     const dataReviewStatus = {
-        reviewed_ok: data.fuelDetection.filter((fd: any) => fd.decision === 'reviewed_ok').length || 0,
-        reviewed_suspicious: data.fuelDetection.filter((fd: any) => fd.decision === 'reviewed_suspicious').length || 0,
-        need_follow_up: data.fuelDetection.filter((fd: any) => fd.decision === 'need_follow_up').length || 0
+        reviewed_ok: rows.filter((fd: any) => fd.decision === 'reviewed_ok').length || 0,
+        reviewed_suspicious: rows.filter((fd: any) => fd.decision === 'reviewed_suspicious').length || 0,
+        need_follow_up: rows.filter((fd: any) => fd.decision === 'need_follow_up').length || 0,
+        false_positive: rows.filter((fd: any) => fd.decision === 'false_positive').length || 0
     };
 
     // console.log('dataReviewStatus : ',dataReviewStatus)
@@ -298,59 +291,19 @@ export const FuelDetectionDashboard = ({ data, filters }: { data?: any; filters?
     //     ]
     // };
 
-    const comboChartOptions = {
-        responsive: true,
-        maintainAspectRatio: false,
-        interaction: {
-            mode: 'index' as const,
-            intersect: false,
-        },
-        plugins: {
-            legend: {
-                display: true,
-                position: 'top' as const,
-            },
-            title: {
-                display: false
-            }
-        },
-        scales: {
-            y: {
-                type: 'linear' as const,
-                display: true,
-                position: 'left' as const,
-                title: {
-                    display: true,
-                    text: 'Fuel Diff (L)'
-                }
-            },
-            y1: {
-                type: 'linear' as const,
-                display: true,
-                position: 'right' as const,
-                title: {
-                    display: true,
-                    text: 'Duration (min)'
-                },
-                grid: {
-                    drawOnChartArea: false,
-                },
-            },
-        }
-    };
-
     // 3 % about reviewed_ok, reviewed_suspicious, need_follow_up, null (risk group not completed) - Doughnut Chart 
     const reviewStatusDoughnutData = {
-        labels: ['Normal', 'Suspicious', 'Need Follow-up', 'Null'],
+        labels: ['ปกติ', 'น่าสงสัย', 'ต้องติดตาม', 'แจ้งเตือนผิด'],
         datasets: [
             {
                 type: 'doughnut' as const,
                 label: 'Review Status',
-                data: dataReviewStatus ? [
+                data: [
                     dataReviewStatus.reviewed_ok,
                     dataReviewStatus.reviewed_suspicious,
-                    dataReviewStatus.need_follow_up
-                ] : [0, 0, 0, 0],
+                    dataReviewStatus.need_follow_up,
+                    dataReviewStatus.false_positive
+                ],
                 backgroundColor: [
                     'rgba(34, 197, 94, 0.8)',
                     'rgba(239, 68, 68, 0.8)',
@@ -476,10 +429,11 @@ export const FuelDetectionDashboard = ({ data, filters }: { data?: any; filters?
                             )}
                         </div>
                         <div className="p-6 min-h-70">
-                            {data.fuelDetection && data.fuelDetection.length > 0 ? (
+                            {rows.length > 0 ? (
                                 <CalendarHeatmap
-                                    data={data.fuelDetection}
+                                    data={rows}
                                     selectedMonths={filters?.months}
+                                    selectedYears={filters?.years}
                                 />
                             ) : (
                                 <ChartSkeleton />
@@ -494,7 +448,7 @@ export const FuelDetectionDashboard = ({ data, filters }: { data?: any; filters?
                             <h3 className="text-md font-medium text-gray-700">Review Status by Category</h3>
                         </div>
                         <div className="h-80 flex items-center justify-center p-3">
-                            {(dataReviewStatus.reviewed_ok > 0 || dataReviewStatus.reviewed_suspicious > 0 || dataReviewStatus.need_follow_up > 0) ? (
+                            {(dataReviewStatus.reviewed_ok > 0 || dataReviewStatus.reviewed_suspicious > 0 || dataReviewStatus.need_follow_up > 0 || dataReviewStatus.false_positive > 0) ? (
                                 <Doughnut
                                     data={reviewStatusDoughnutData as any}
                                     options={doughnutOptions}
