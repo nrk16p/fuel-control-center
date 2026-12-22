@@ -20,8 +20,9 @@ export async function GET(req: Request) {
     // truck/date has multiple drivers — strip it before matching raw docs
     const baseId = id.replace(/_d\d+$/, "")
 
+    // Case-sensitive anchored prefix regex → bounded _id index scan
     // ✅ Regex pattern to match both formats: _1, _2, etc.
-    const pattern = new RegExp(`^${escapeRegex(baseId)}(_\\d+)?$`, "i")
+    const pattern = new RegExp(`^${escapeRegex(baseId)}(_\\d+)?$`)
 
     /**
      * ✅ The MongoDB Node driver’s `Filter` type is too strict for RegExp,
@@ -29,7 +30,7 @@ export async function GET(req: Request) {
      */
     const filter: any = { _id: { $regex: pattern } }
 
-    const docs = await collection.find(filter).toArray()
+    const docs = await collection.find(filter).maxTimeMS(5000).toArray()
 
     if (!docs || docs.length === 0) {
       return NextResponse.json([], { status: 404 })

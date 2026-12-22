@@ -1,3 +1,5 @@
+import Link from "next/link";
+import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import EngineonDetailClient from "@/components/engineon/EngineonDetailClient";
 import BesttechLiveDetail from "@/components/engineon/BesttechLiveDetail";
@@ -6,7 +8,7 @@ import clientPromise from "@/lib/mongodb";
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
-// ✅ Your production domain (fallback for server)
+// Fallback only when the request carries no host header
 const PROD_DOMAIN = "https://fuel-control-center.vercel.app";
 
 interface RawEngineonData {
@@ -40,8 +42,8 @@ export default async function EngineonDetailPage(props: {
   // Besttech trucks keep no event rows — the page computes them live from the Besttech API
   if (await isBesttechDay(id)) return <BesttechLiveDetail id={id} />;
 
-  // ✅ Always use absolute URL for SSR (avoids localhost problem)
-  const apiUrl = `${PROD_DOMAIN}/api/raw-engineon?id=${encodeURIComponent(id)}`;
+  // Absolute URL for SSR, on this same deployment (preview/local read their own route)
+  const apiUrl = `${await baseUrl()}/api/raw-engineon?id=${encodeURIComponent(id)}`;
   console.log("🌐 Fetching:", apiUrl);
 
   try {
@@ -53,9 +55,12 @@ export default async function EngineonDetailPage(props: {
 
     console.log("🔵 Fetch status:", res.status);
 
+    // 404 = no raw rows for this truck/day (e.g. a ticket-only row) — not an error
+    if (res.status === 404) return <DetailMessage text="ไม่มีข้อมูลติดเครื่องของรถคันนี้วันนั้น" />;
+
     if (!res.ok) {
       console.error("❌ API returned non-OK response:", res.status);
-      return notFound();
+      return <DetailMessage text="โหลดข้อมูลไม่สำเร็จ ลองรีเฟรชอีกครั้ง" error />;
     }
 
     const payload = await res.json();
@@ -69,7 +74,7 @@ export default async function EngineonDetailPage(props: {
 
     if (!events.length) {
       console.warn("⚠️ No events found for", id);
-      return notFound();
+      return <DetailMessage text="ไม่มีข้อมูลติดเครื่องของรถคันนี้วันนั้น" />;
     }
 
     const sorted = [...events].sort((a, b) => {
@@ -78,15 +83,31 @@ export default async function EngineonDetailPage(props: {
       return getSuffix(b._id) - getSuffix(a._id);
     });
 
-    return <EngineonDetailClient events={sorted} />;
+    return <EngineonDetailClient events={sorted} sourceLabel={sorted[0].version_type || "v2"} />;
   } catch (err) {
     console.error("❌ Fetch failed:", err);
-    return (
-      <div className="p-8 text-center text-red-600">
-        ❌ Failed to load data for {id}
-      </div>
-    );
+    return <DetailMessage text="โหลดข้อมูลไม่สำเร็จ ลองรีเฟรชอีกครั้ง" error />;
   }
+}
+
+function DetailMessage({ text, error = false }: { text: string; error?: boolean }) {
+  return (
+    <div className="p-8 text-center space-y-3">
+      <p className={error ? "text-red-600" : "text-muted-foreground"}>{text}</p>
+      <Link href="/engineon" className="text-sm text-primary underline">
+        กลับไปหน้ารายการติดเครื่อง
+      </Link>
+    </div>
+  );
+}
+
+async function baseUrl(): Promise<string> {
+  const h = await headers();
+  const host = h.get("x-forwarded-host") ?? h.get("host");
+  if (!host) return PROD_DOMAIN;
+  const local = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(host);
+  const proto = h.get("x-forwarded-proto") ?? (local ? "http" : "https");
+  return `${proto}://${host}`;
 }
 
 async function isBesttechDay(id: string): Promise<boolean> {

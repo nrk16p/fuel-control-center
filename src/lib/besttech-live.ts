@@ -9,6 +9,7 @@ import {
 
 const BASE_URL = "https://besttransportservice.bestgeosystem.com/apiservices"
 const TRACK_TTL_MS = 60 * 60 * 1000
+const FETCH_TIMEOUT_MS = 12_000
 const PLANTS_TTL_MS = 6 * 60 * 60 * 1000
 const COUNTER = { db: "analytics", collection: "besttech_rate_limit", id: "fcc_engineon_detail" }
 
@@ -45,12 +46,19 @@ async function post(path: string, body: object): Promise<Record<string, unknown>
   const key = (process.env.BESTTECH_API ?? "").trim().replace(/^["']|["']$/g, "")   // pasted values often carry a newline or quotes
   if (!key) throw new BesttechFailure("missing_key")
   // Content-Type must be exactly application/json (a charset suffix gets HTTP 415)
-  const res = await fetch(`${BASE_URL}/${path}`, {
-    method: "POST",
-    headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-    cache: "no-store",
-  })
+  let res: Response
+  try {
+    res = await fetch(`${BASE_URL}/${path}`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+      cache: "no-store",
+      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),   // fail fast well before maxDuration
+    })
+  } catch (err) {
+    if (err instanceof Error && (err.name === "TimeoutError" || err.name === "AbortError")) throw new BesttechFailure(`${path}_timeout`)
+    throw err
+  }
   if (!res.ok) throw new BesttechFailure(`${path}_http_${res.status}`)
   const payload = (await res.json()) as Record<string, unknown>
   if (payload.what === "error") {
@@ -68,6 +76,7 @@ async function vehicleCodes(plate: string): Promise<string[]> {
     const vehicles = ((payload.info as { vehicles?: { vehicle_no?: string }[] } | undefined)?.vehicles ?? [])
       .map((v) => v.vehicle_no)
       .filter((v): v is string => Boolean(v))
+    if (!vehicles.length) return []   // a bad /track answer — don't cache it for an hour
     trackCache = { at: Date.now(), vehicles }
   }
   return trackCache.vehicles.filter((v) => besttechPlate(v) === plate)

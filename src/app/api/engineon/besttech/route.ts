@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server"
+import { requireUser } from "@/lib/api-guard"
 import { buildEvents, parseDetailId } from "@/lib/besttech-engineon"
 import { BesttechFailure, RATE_LIMIT_PER_MIN, RateLimited, besttechDayPoints, loadPlants } from "@/lib/besttech-live"
 
@@ -8,6 +9,10 @@ export const dynamic = "force-dynamic"
 export const maxDuration = 30
 
 export async function GET(req: Request) {
+  // every call spends the shared Besttech quota — logged-in staff only
+  const user = await requireUser()
+  if (user instanceof NextResponse) return user
+
   const parsed = parseDetailId(new URL(req.url).searchParams.get("id") ?? "")
   if (!parsed) return NextResponse.json({ error: "id must look like 70-6291_2026-10-21" }, { status: 400 })
   const { plate, day } = parsed
