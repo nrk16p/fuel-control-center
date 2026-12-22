@@ -54,3 +54,16 @@ test("excel rows list each confirmed loss", () => {
   ])
   assert.equal(confirmedRows(sample, null)[0]["บาท"], null)
 })
+
+test("ลิตรรวมไม่เพี้ยนจากการปัดทีละเหตุการณ์ และบาทรวมเท่ากับผลรวมรายแถว", () => {
+  const small = [1, 2, 3].map((i) => ({
+    plate: "สบ.71-8622", driver: "คนขับ B", plant: "บางนา", date_key: `2026-10-0${i}`,
+    litres: 0.04, decision: "real_loss", suggestion: "real_loss", audit: false,
+  }))
+  const r = buildReport(small, 30)
+  assert.equal(r.byTruck[0].litres, 0.1)
+  assert.equal(r.byWeek[0].litres, 0.1)
+  const rowBaht = confirmedRows(small, 30).reduce((s, x) => s + x.บาท, 0)
+  assert.equal(r.confirmed.baht, rowBaht)
+  assert.equal(r.byTruck[0].baht, rowBaht)
+})

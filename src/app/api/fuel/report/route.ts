@@ -1,4 +1,6 @@
+import { getServerSession } from "next-auth"
 import { NextResponse } from "next/server"
+import { authOptions } from "@/lib/auth"
 import { analytics, fixturesOn } from "@/lib/fuel-db"
 import { FIXTURE_EVENTS } from "@/lib/fuel-fixtures"
 import { buildReport, confirmedRows, type ReportEvent } from "@/lib/fuel-report"
@@ -9,6 +11,9 @@ import { addDays, daySpan, isDateKey, yesterdayKey } from "@/lib/thai-time"
 const MAX_DAYS = 366
 
 export async function GET(request: Request) {
+  // มีชื่อคนขับ/พิกัดรถ ให้ดูได้เฉพาะคนที่ล็อกอิน (/api เปิดสาธารณะ)
+  const session = await getServerSession(authOptions)
+  if (!session?.user?.email) return NextResponse.json({ error: "ต้องเข้าสู่ระบบ" }, { status: 401 })
   const params = new URL(request.url).searchParams
   const to = params.get("to") || yesterdayKey(Date.now())
   const from = params.get("from") || addDays(to, -29)

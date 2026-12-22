@@ -20,18 +20,25 @@ export const UNKNOWN_PLANT = "ไม่ระบุแพลนท์"
 const round1 = (n: number) => Math.round(n * 10) / 10
 /** null = ยังไม่ได้ตั้งราคาน้ำมัน (รายงานแสดงแค่ลิตร) */
 const toBaht = (litres: number, price: number | null) => (price == null ? null : Math.round(litres * price))
+/** บาทรวม = ผลรวมบาทรายเหตุการณ์ ให้ตรงกับคอลัมน์บาทใน Excel ทุกแถว */
+const sumBaht = (losses: ReportEvent[], price: number | null) =>
+  price == null ? null : losses.reduce((sum, e) => sum + (toBaht(e.litres, price) ?? 0), 0)
 
 function groupLosses(losses: ReportEvent[], keyOf: (e: ReportEvent) => string, price: number | null): ReportRow[] {
-  const rows = new Map<string, ReportRow>()
+  // บวกลิตรดิบแล้วปัดทีเดียวตอนจบ ปัดทุกรอบแล้วยอดเพี้ยน
+  const groups = new Map<string, ReportEvent[]>()
   for (const e of losses) {
     const key = keyOf(e)
-    const row = rows.get(key) ?? { key, events: 0, litres: 0, baht: 0 }
-    row.events += 1
-    row.litres = round1(row.litres + e.litres)
-    row.baht = toBaht(row.litres, price)
-    rows.set(key, row)
+    groups.set(key, [...(groups.get(key) ?? []), e])
   }
-  return [...rows.values()].sort((a, b) => b.litres - a.litres || a.key.localeCompare(b.key))
+  return [...groups.entries()]
+    .map(([key, list]) => ({
+      key,
+      events: list.length,
+      litres: round1(list.reduce((sum, e) => sum + e.litres, 0)),
+      baht: sumBaht(list, price),
+    }))
+    .sort((a, b) => b.litres - a.litres || a.key.localeCompare(b.key))
 }
 
 /** วันจันทร์ของสัปดาห์ที่ date_key อยู่ */
@@ -49,15 +56,16 @@ export function buildReport(events: ReportEvent[], pricePerLitre: number | null)
     const week = weekStart(e.date_key)
     const row = weeks.get(week) ?? { week, events: 0, litres: 0 }
     row.events += 1
-    row.litres = round1(row.litres + e.litres)
+    row.litres += e.litres
     weeks.set(week, row)
   }
+  for (const row of weeks.values()) row.litres = round1(row.litres)
   const judged = events.filter((e) => e.decision != null && e.decision !== "follow_up")
   const agreed = judged.filter((e) => e.decision === e.suggestion).length
   const audited = events.filter((e) => e.audit && e.decision != null)
   const count = (decision: string) => audited.filter((e) => e.decision === decision).length
   return {
-    confirmed: { events: losses.length, litres, baht: toBaht(litres, pricePerLitre) },
+    confirmed: { events: losses.length, litres, baht: sumBaht(losses, pricePerLitre) },
     byTruck: groupLosses(losses, (e) => e.plate, pricePerLitre),
     byDriver: groupLosses(losses, (e) => e.driver || UNKNOWN_DRIVER, pricePerLitre),
     byPlant: groupLosses(losses, (e) => e.plant || UNKNOWN_PLANT, pricePerLitre),
