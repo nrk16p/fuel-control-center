@@ -1,6 +1,5 @@
-import { getServerSession } from "next-auth"
 import { NextResponse } from "next/server"
-import { authOptions } from "@/lib/auth"
+import { requireUser } from "@/lib/api-guard"
 import { analytics, fixturesOn } from "@/lib/fuel-db"
 import { buildReviewDoc, validateDecision } from "@/lib/fuel-decision"
 import { FIXTURE_EVENTS } from "@/lib/fuel-fixtures"
@@ -12,9 +11,9 @@ type Ctx = { params: Promise<{ id: string }> }
 const GONE = "ไม่พบเหตุการณ์นี้ (อาจถูกคำนวณใหม่) — โหลดรายการใหม่"
 
 export async function POST(request: Request, ctx: Ctx) {
-  const session = await getServerSession(authOptions)
-  const reviewer = session?.user?.email
-  if (!reviewer) return NextResponse.json({ error: "ต้องเข้าสู่ระบบก่อนบันทึก" }, { status: 401 })
+  const user = await requireUser("ต้องเข้าสู่ระบบก่อนบันทึก")
+  if (user instanceof NextResponse) return user
+  const reviewer = user.email
 
   const { id } = await ctx.params
   let body: unknown = null

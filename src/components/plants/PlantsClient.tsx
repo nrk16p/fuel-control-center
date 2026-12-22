@@ -150,6 +150,10 @@ export default function PlantsClient() {
           editing ? { _id: editing._id, ...payload } : payload
         ),
       })
+      if (res.status === 401) {
+        alert("หมดเวลาเข้าระบบ เข้าสู่ระบบใหม่แล้วลองอีกครั้ง")
+        return
+      }
       if (res.status === 409) {
         alert(`มีแพลนท์ ${payload.plant_code} ของ ${payload.client} อยู่แล้ว`)
         return
@@ -191,7 +195,8 @@ export default function PlantsClient() {
   const handleDelete = async (p: Plant) => {
     if (!confirm(`ลบแพลนท์ ${p.plant_code} (${p.client}) ใช่ไหม ลบแล้วกู้คืนไม่ได้`)) return
     const res = await fetch(`/api/plants?id=${encodeURIComponent(p._id)}`, { method: "DELETE" })
-    if (!res.ok) alert(`ลบไม่สำเร็จ (${res.status})`)
+    if (res.status === 401) alert("หมดเวลาเข้าระบบ เข้าสู่ระบบใหม่แล้วลองอีกครั้ง")
+    else if (!res.ok) alert(`ลบไม่สำเร็จ (${res.status})`)
     loadPlants()
   }
 

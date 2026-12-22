@@ -1,12 +1,16 @@
 import { getServerSession } from "next-auth"
 import { NextResponse } from "next/server"
+import { requireUser } from "@/lib/api-guard"
 import { authOptions } from "@/lib/auth"
 import { analytics, fixturesOn } from "@/lib/fuel-db"
 import { SETTINGS_ID, settingsPayload, validateSettings, type SettingsDoc } from "@/lib/fuel-settings"
 
 export async function GET() {
   // อีเมลผู้แก้ล่าสุดให้เห็นเฉพาะคนที่ล็อกอิน (/api เปิดสาธารณะ)
-  const signedIn = Boolean((await getServerSession(authOptions))?.user?.email)
+  // ถามสถานะล็อกอินไม่สำเร็จ = ถือว่ายังไม่ล็อกอิน (ไม่ให้หน้าตั้งค่าโหลดไม่ขึ้นเพราะเรื่องนี้)
+  const signedIn = await getServerSession(authOptions)
+    .then((s) => Boolean(s?.user?.email))
+    .catch(() => false)
   try {
     if (fixturesOn()) return NextResponse.json({ ...settingsPayload(null, signedIn), fixtures: true })
     const doc = await (await analytics()).collection<SettingsDoc>("fuel_settings").findOne({ _id: SETTINGS_ID })
@@ -18,9 +22,9 @@ export async function GET() {
 }
 
 export async function PUT(request: Request) {
-  const session = await getServerSession(authOptions)
-  const email = session?.user?.email
-  if (!email) return NextResponse.json({ error: "ต้องเข้าสู่ระบบก่อนบันทึก" }, { status: 401 })
+  const user = await requireUser("ต้องเข้าสู่ระบบก่อนบันทึก")
+  if (user instanceof NextResponse) return user
+  const { email } = user
   let body: unknown = null
   try {
     body = await request.json()

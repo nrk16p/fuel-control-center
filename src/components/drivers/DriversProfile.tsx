@@ -49,7 +49,6 @@ export default function DriverProfile() {
 
   // 🔍 filters
   const [search, setSearch] = useState("")
-  const [clientFilter, setClientFilter] = useState("all")
 
   // 📄 pagination
   const [page, setPage] = useState(1)
@@ -156,7 +155,8 @@ export default function DriverProfile() {
 
       if (!res.ok) {
         const data = await res.json().catch(() => null)
-        Swal.fire({ title: "บันทึกไม่สำเร็จ", text: data?.error, icon: "error" })
+        const text = res.status === 401 ? "หมดเวลาเข้าระบบ เข้าสู่ระบบใหม่แล้วลองอีกครั้ง" : data?.error
+        Swal.fire({ title: "บันทึกไม่สำเร็จ", text, icon: "error" })
         return
       }
       const data = await res.json().catch(() => null)
@@ -190,7 +190,7 @@ export default function DriverProfile() {
     if (!confirm("ต้องการลบรายการกลุ่มเสี่ยงนี้ หรือไม่?")) return
     const res = await fetch(`/api/drivers?id=${id}`, { method: "DELETE" })
     if (!res.ok) {
-      Swal.fire({ title: "ลบไม่สำเร็จ", icon: "error" })
+      Swal.fire({ title: "ลบไม่สำเร็จ", text: res.status === 401 ? "หมดเวลาเข้าระบบ เข้าสู่ระบบใหม่แล้วลองอีกครั้ง" : undefined, icon: "error" })
       return
     }
     setDrivers(drivers.filter((p) => p._id !== id))

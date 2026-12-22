@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server"
-import { getServerSession } from "next-auth"
 
-import { authOptions } from "@/lib/auth"
+import { requireUser } from "@/lib/api-guard"
 import { TYPE_MAP, pickAllowed, validatePayload } from "@/lib/pipeline-jobs"
 
 /**
@@ -24,9 +23,8 @@ const STRIP_KEYS = new Set(["phpsessid", "base_url", "index_url", "db_name", "co
 type Ctx = { params: Promise<{ type: string }> | { type: string } }
 
 export async function POST(req: Request, ctx: Ctx) {
-  if (!(await getServerSession(authOptions))) {
-    return NextResponse.json({ error: "กรุณาเข้าสู่ระบบก่อนสั่งรัน" }, { status: 401 })
-  }
+  const user = await requireUser("กรุณาเข้าสู่ระบบก่อนสั่งรัน")
+  if (user instanceof NextResponse) return user
   const { type } = await Promise.resolve(ctx.params)
   const ncacType = TYPE_MAP[type]
   if (!ncacType) {
