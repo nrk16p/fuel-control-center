@@ -41,22 +41,32 @@ export async function POST(request: Request, ctx: Ctx) {
     const now = new Date()
     const review = buildReviewDoc({ event, input: checked.value, reviewer, now })
     const { insertedId } = await reviews.insertOne(review)
-    const { matchedCount } = await events.updateOne(
-      { _id: id },
-      {
-        $set: {
-          status: "decided",
-          decision: checked.value.decision,
-          review_id: insertedId,
-          updated_at: now,
-          ...(review.audit ? { audit: true } : {}),
+    let matchedCount = 0
+    try {
+      // อัปเดตเฉพาะตอนที่ยังไม่มีใครตัดสินทับหลังจากเราอ่าน (null ตรงกับฟิลด์ที่ไม่มีด้วย)
+      ;({ matchedCount } = await events.updateOne(
+        { _id: id, review_id: event.review_id ?? null },
+        {
+          $set: {
+            status: "decided",
+            decision: checked.value.decision,
+            review_id: insertedId,
+            updated_at: now,
+            ...(review.audit ? { audit: true } : {}),
+          },
         },
-      },
-    )
+      ))
+    } catch (err) {
+      // อัปเดตไม่ผ่าน — ลบรีวิวที่เพิ่งใส่ ไม่ให้กดซ้ำแล้วได้รีวิวซ้อน
+      await reviews.deleteOne({ _id: insertedId }).catch(() => {})
+      throw err
+    }
     if (!matchedCount) {
-      // เหตุการณ์ถูกแทนที่ระหว่างนั้น — ไม่เก็บรีวิวที่ไม่มีเหตุการณ์
+      // เหตุการณ์ถูกแทนที่ หรือมีคนตัดสินไปก่อน — ไม่เก็บรีวิวที่ไม่ได้ใช้
       await reviews.deleteOne({ _id: insertedId })
-      return NextResponse.json({ error: GONE }, { status: 404 })
+      const still = await events.findOne({ _id: id }, { projection: { _id: 1 } })
+      if (!still) return NextResponse.json({ error: GONE }, { status: 404 })
+      return NextResponse.json({ error: "มีคนตัดสินเหตุการณ์นี้ไปแล้ว โหลดใหม่แล้วลองอีกครั้ง" }, { status: 409 })
     }
     return NextResponse.json({ ok: true, saved: true, review_id: insertedId })
   } catch (err) {

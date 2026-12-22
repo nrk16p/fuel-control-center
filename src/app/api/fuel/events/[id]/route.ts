@@ -23,7 +23,13 @@ export async function GET(_request: Request, ctx: Ctx) {
       if (event) {
         const plate = event.plate
         docs = FIXTURE_SERIES.filter((d) => d.plate === plate)
-        history = FIXTURE_EVENTS.filter((e) => e.plate === plate && e._id !== id)
+        // 30 วันก่อนเหตุการณ์นี้ ไม่ใช่ 30 วันก่อนวันนี้
+        const fromMs = new Date(event.start).getTime() - HISTORY_DAYS * 86_400_000
+        const toMs = new Date(event.end).getTime()
+        history = FIXTURE_EVENTS.filter((e) => {
+          const t = new Date(e.start).getTime()
+          return e.plate === plate && e._id !== id && t >= fromMs && t <= toMs
+        })
       }
     } else {
       const db = await analytics()
@@ -35,7 +41,11 @@ export async function GET(_request: Request, ctx: Ctx) {
         docs = await db.collection<SeriesDoc>("gps_series").find({ plate: found.plate, date_key: { $in: keys } }).toArray()
         history = await events
           .find(
-            { plate: found.plate, _id: { $ne: id }, start: { $gte: new Date(Date.now() - HISTORY_DAYS * 86_400_000) } },
+            {
+              plate: found.plate,
+              _id: { $ne: id },
+              start: { $gte: new Date(found.start.getTime() - HISTORY_DAYS * 86_400_000), $lte: found.end },
+            },
             { projection: { features: 0 } },
           )
           .sort({ start: -1 })
