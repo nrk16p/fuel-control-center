@@ -50,7 +50,7 @@ const fmt = (v?: number | null) =>
 
 type Company = "Asia" | "SCCO" | "—"
 
-function deriveCompany(plantCode?: string): Company {
+export function deriveCompany(plantCode?: string): Company {
   if (!plantCode) return "—"
   const v = plantCode.toUpperCase()
   if (v.startsWith("SU") || v.startsWith("SX")) return "Asia"

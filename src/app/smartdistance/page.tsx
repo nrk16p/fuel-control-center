@@ -1,11 +1,11 @@
 "use client"
 
 import { useEffect, useMemo, useState } from "react"
-import { exportToExcel } from "@/lib/exportToExcel"
 import { errorText, fetchList } from "@/lib/fetch-list"
 import {
   SmartDistanceTable,
   SmartDistanceRow,
+  deriveCompany,
 } from "@/components/smartdistance/SmartDistanceTable"
 import {
   SmartDistanceFilters,
@@ -137,9 +137,27 @@ export default function SmartDistancePage() {
   /* -------------------------------------------------
      Export
   ------------------------------------------------- */
-  const handleExport = () => {
+  const handleExport = async () => {
+    // โหลด xlsx ตอนกดเท่านั้น หน้าเปิดเร็วขึ้น
+    const { exportToExcel } = await import("@/lib/exportToExcel")
+    const rows = filtered.map((r) => ({
+      "เลขตั๋ว": r.TicketNo,
+      "วันที่ออกตั๋ว": r.TicketCreateAt ?? "",
+      "ทะเบียนรถ": r.TruckPlateNo ?? "",
+      "เบอร์รถ": r.TruckNo ?? "",
+      "แพลนต์": r.PlantCode,
+      "ไซต์": r.SiteCode,
+      "บริษัท": deriveCompany(r.PlantCode),
+      "RMC ขาไป (กม.)": r.rmc_distance_km_p2s ?? "",
+      "RMC ขากลับ (กม.)": r.rmc_distance_km_s2p ?? "",
+      "GPS ขาไป (กม.)": r.gps_distance_km_p2s ?? "",
+      "GPS ขากลับ (กม.)": r.gps_distance_km_s2p ?? "",
+      "OSRM ขาไป (กม.)": r.osrm_distance_km_p2s ?? "",
+      "OSRM ขากลับ (กม.)": r.osrm_distance_km_s2p ?? "",
+      "แยกหลายเที่ยว": r.is_split_trip ? "ใช่" : "",
+    }))
     exportToExcel(
-      filtered,
+      rows,
       `smartdistance_${year !== "all" ? year : "all"}_${
         month !== "all" ? month : "all"
       }.xlsx`
@@ -159,7 +177,7 @@ export default function SmartDistancePage() {
 
         <button
           onClick={handleExport}
-          disabled={filtered.length === 0}
+          disabled={loading || filtered.length === 0}
           className="px-4 py-2 rounded-md bg-green-600 text-white hover:bg-green-700 disabled:opacity-50 text-sm"
         >
           📥 Export Excel ({filtered.length})
