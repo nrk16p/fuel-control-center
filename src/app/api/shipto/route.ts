@@ -106,10 +106,7 @@ export async function GET(req: Request) {
     console.error("❌ Error fetching shipto:", error)
 
     return NextResponse.json(
-      {
-        error: "Server error",
-        message: error?.message || "unknown"
-      },
+      { error: "Server error" },
       { status: 500 }
     )
   }

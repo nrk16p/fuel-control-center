@@ -30,14 +30,37 @@ export async function GET(req: Request) {
 
     const params: any[] = [];
 
-    if (year) {
-      query += " AND YEAR(date_ticket) = ?";
-      params.push(year);
+    const y = year ? Number(year) : null;
+    const m = month ? Number(month) : null;
+
+    if (y !== null && (!Number.isInteger(y) || y < 2000 || y > 2100)) {
+      return NextResponse.json(
+        { error: "year ต้องเป็นปี ค.ศ. 2000–2100" },
+        { status: 400 }
+      );
     }
 
-    if (month) {
+    if (m !== null && (!Number.isInteger(m) || m < 1 || m > 12)) {
+      return NextResponse.json(
+        { error: "month ต้องเป็นเลข 1–12" },
+        { status: 400 }
+      );
+    }
+
+    const pad = (n: number) => String(n).padStart(2, "0");
+
+    if (y !== null && m !== null) {
+      // ใช้ช่วงวันที่แทน YEAR()/MONTH() เพื่อให้ใช้ index ได้
+      const nextY = m === 12 ? y + 1 : y;
+      const nextM = m === 12 ? 1 : m + 1;
+      query += " AND date_ticket >= ? AND date_ticket < ?";
+      params.push(`${y}-${pad(m)}-01`, `${nextY}-${pad(nextM)}-01`);
+    } else if (y !== null) {
+      query += " AND date_ticket >= ? AND date_ticket < ?";
+      params.push(`${y}-01-01`, `${y + 1}-01-01`);
+    } else if (m !== null) {
       query += " AND MONTH(date_ticket) = ?";
-      params.push(month);
+      params.push(m);
     }
 
     query += " ORDER BY date_ticket DESC";

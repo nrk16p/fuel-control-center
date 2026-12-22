@@ -1,13 +1,7 @@
 import clientPromise from "@/lib/mongodb"
 import { NextResponse } from "next/server"
 import { escapeRegex } from "@/lib/query-text"
-
-function formatDate(d: Date) {
-  const dd = String(d.getDate()).padStart(2, "0")
-  const mm = String(d.getMonth() + 1).padStart(2, "0")
-  const yyyy = d.getFullYear()
-  return `${dd}/${mm}/${yyyy}`
-}
+import { thaiDateKey, DAY_MS, MAX_DATE_KEYS } from "@/lib/thai-time"
 
 export async function GET(req: Request) {
   try {
@@ -42,15 +36,21 @@ export async function GET(req: Request) {
     // 📅 daysAgo
     // ================================
     if (daysAgo) {
-      const days = parseInt(daysAgo)
-      const today = new Date()
+      const days = Number(daysAgo)
+      if (!Number.isInteger(days) || days < 0 || days > MAX_DATE_KEYS - 1) {
+        return NextResponse.json(
+          { error: "daysAgo ต้องเป็นเลขจำนวนเต็ม 0–365" },
+          { status: 400 }
+        )
+      }
 
+      // วันตามเวลาไทย ไม่ใช้นาฬิกาเครื่อง (server เป็น UTC)
       const dateList: string[] = []
 
       for (let i = 0; i <= days; i++) {
-        const d = new Date()
-        d.setDate(today.getDate() - i)
-        dateList.push(formatDate(d))
+        const key = thaiDateKey(Date.now() - i * DAY_MS)
+        const [y, m, d] = key.split("-")
+        dateList.push(`${d}/${m}/${y}`)
       }
 
       filter["วันที่"] = { $in: dateList }

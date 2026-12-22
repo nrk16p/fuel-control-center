@@ -86,8 +86,8 @@ export async function GET(req: Request) {
       type: clean(d["ประเภทยานพาหนะ"]),
       project: clean(d["โปรเจค"]),
       plant: clean(d["แพล้นท์"]),
-      year: Number(d["ปี"] || 0),
-      weight: Number(d["น้ำหนัก"] || 0),
+      year: Number(clean(d["ปี"])) || 0,
+      weight: Number(clean(d["น้ำหนัก"])) || 0,
       is_trailer: d["เป็นหาง"] === "1",
       has_pump: d["มีปัมป์"] === "1"
     }))
