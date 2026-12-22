@@ -13,9 +13,16 @@ const bgStyle: React.CSSProperties = {
 }
 
 // กัน open redirect — รับเฉพาะ path ภายในเว็บ
+// (เช็กหลัง parse ด้วย เพราะ URL parser แปลง "\\" เป็น "/" และตัด tab/CR/LF ทิ้ง)
 function safeCallback(raw: string | null) {
-  if (!raw || !raw.startsWith("/") || raw.startsWith("//") || raw.startsWith("/login")) return "/"
-  return raw
+  if (!raw || !raw.startsWith("/") || /[\\\x00-\x1f]/.test(raw) || typeof window === "undefined") return "/"
+  try {
+    const u = new URL(raw, window.location.origin)
+    if (u.origin !== window.location.origin || u.pathname.startsWith("/login")) return "/"
+    return u.pathname + u.search + u.hash
+  } catch {
+    return "/"
+  }
 }
 
 function LoginContent() {
@@ -33,7 +40,7 @@ function LoginContent() {
     return (
       <div className="fixed inset-0 flex items-center justify-center" style={bgStyle}>
         <div className="absolute inset-0 bg-black/15" />
-        <div className="relative z-10 text-[10px] tracking-[0.3em] text-white/35 uppercase">Loading</div>
+        <div className="relative z-10 text-[10px] tracking-[0.3em] text-white/80 uppercase">Loading</div>
       </div>
     )
   }
@@ -61,7 +68,7 @@ function LoginContent() {
           </div>
 
           {error && (
-            <div className="mb-5 rounded-lg border border-red-400/20 bg-red-500/10 px-4 py-3 text-[11px] text-red-300 text-center leading-relaxed">
+            <div role="alert" className="mb-5 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-[12px] text-red-700 text-center leading-relaxed">
               {error === "AccessDenied"
                 ? "บัญชีนี้ไม่ได้รับอนุญาต — ใช้อีเมล @menatransport.co.th เท่านั้น"
                 : error === "EmailNotVerified"
@@ -83,7 +90,7 @@ function LoginContent() {
             Sign in with Google
           </button>
 
-          <p className="mt-4 text-center text-[11px] tracking-wide text-white">
+          <p className="mt-4 text-center text-[11px] tracking-wide text-black/70">
             @menatransport.co.th <span className="font-medium text-[12px] text-red-700 ml-1">only</span>
           </p>
         </div>

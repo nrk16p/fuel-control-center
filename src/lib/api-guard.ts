@@ -7,7 +7,13 @@ import { authOptions } from "@/lib/auth"
  * (บน backend ตัวนี้ถาม /api/auth/session ของแอปบน Vercel ผ่าน next-bridge)
  */
 export async function requireUser(): Promise<{ email: string } | NextResponse> {
-  const email = (await getServerSession(authOptions))?.user?.email
+  let email: string | null | undefined
+  try {
+    email = (await getServerSession(authOptions))?.user?.email
+  } catch (e) {
+    console.error("[auth] session lookup failed", e)
+    return NextResponse.json({ error: "ตรวจสอบการเข้าสู่ระบบไม่สำเร็จ ลองใหม่อีกครั้ง" }, { status: 503 })
+  }
   if (!email) return NextResponse.json({ error: "ต้องเข้าสู่ระบบก่อนบันทึก" }, { status: 401 })
   return { email }
 }

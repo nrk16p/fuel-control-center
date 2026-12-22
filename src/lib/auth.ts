@@ -32,9 +32,9 @@ export const authOptions: NextAuthOptions = {
           console.warn(`[auth] blocked unverified google email: ${email}`)
           return "/login?error=EmailNotVerified"
         }
-        // hd = Google Workspace ขององค์กร — ถ้ามีต้องตรงกัน (กัน alias จากบัญชีนอก)
-        if (g?.hd && g.hd.toLowerCase() !== ALLOWED_DOMAIN) {
-          console.warn(`[auth] blocked foreign hosted domain: ${g.hd} (${email})`)
+        // hd = Google Workspace ขององค์กร — ต้องมีและตรงกัน (กันบัญชี Google ส่วนตัวที่สมัครด้วยอีเมลบริษัท)
+        if ((g?.hd ?? "").toLowerCase() !== ALLOWED_DOMAIN) {
+          console.warn(`[auth] blocked non-workspace google account: ${g?.hd ?? "none"} (${email})`)
           return false
         }
       }
