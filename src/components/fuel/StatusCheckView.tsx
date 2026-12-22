@@ -66,8 +66,11 @@ export function StatusCheckView() {
   const [open, setOpen] = useState<string | null>(null);
 
   const data = useJson<StatusCheck>(`/api/fuel/status-check?date=${date}`);
-  const rows = data.data?.rows ?? [];
-  const counts = data.data?.counts;
+  // ข้อมูลของวันที่เลือกเท่านั้น: โหลดพังจะไม่เอาเลขของวันก่อนมาโชว์ใต้หัววันที่ใหม่
+  const current =
+    !data.error && data.data?.date === date ? data.data : null;
+  const rows = current?.rows ?? [];
+  const counts = current?.counts;
   const shown = rows.filter((r) => matchesStatus(r, filter, query));
   const countOf = (f: StatusFilter) =>
     !counts
@@ -112,29 +115,36 @@ export function StatusCheckView() {
         </div>
       </header>
 
-      {!data.loading && data.data?.atms.partial && (
+      {!data.loading && current?.atms.partial && (
         <p
           role="status"
           className="rounded-[14px] bg-butter/40 px-4 py-2 text-[13px] text-ink"
         >
-          ATMS วันนั้นมี {data.data.atms.rows} แถว ปกติราว {data.data.atms.usual} แถว
+          ATMS วันนั้นมี {current.atms.rows} แถว ปกติราว {current.atms.usual} แถว
           อาจยังกรอกสถานะไม่ครบ ป้าย &ldquo;ไม่มีสถานะใน ATMS&rdquo; จะเยอะเกินจริง
         </p>
       )}
-      {!data.loading && data.data && data.data.gps.docs === 0 && (
+      {!data.loading && current && current.gps.docs === 0 && (
         <p role="status" className="rounded-[14px] bg-butter/40 px-4 py-2 text-[13px] text-ink">
           วันนั้นยังไม่มีกราฟน้ำมันเข้ามา (งานดึงกราฟรันตอนตีสี่ครึ่งของวันถัดไป) ทุกคันที่ลงวิ่งงานจะขึ้นว่าไม่มีกราฟ
         </p>
       )}
-      {!data.loading && data.data && data.data.gps.docs > 0 && (["besttech", "terminus"] as const).some((s) => data.data?.gps[s] === 0) && (
+      {!data.loading && current && current.gps.docs > 0 && (["besttech", "terminus"] as const).some((s) => current.gps[s] === 0) && (
         <p role="status" className="rounded-[14px] bg-clay/10 px-4 py-2 text-[13px] text-clay">
-          วันนั้นไม่มีกราฟจาก {(["besttech", "terminus"] as const).filter((s) => data.data?.gps[s] === 0).map((s) => SOURCE_LABEL[s]).join(" และ ")} เลยทั้งวัน
+          วันนั้นไม่มีกราฟจาก {(["besttech", "terminus"] as const).filter((s) => current.gps[s] === 0).map((s) => SOURCE_LABEL[s]).join(" และ ")} เลยทั้งวัน
           รถที่ใช้กล่องนี้จะไปอยู่ในกลุ่ม &ldquo;ไม่เคยมีค่าน้ำมัน&rdquo; เพราะระบบไม่ได้รับกราฟ ไม่ใช่เพราะรถไม่มีเซนเซอร์
         </p>
       )}
       {data.error && (
-        <p role="alert" className="text-[14px] text-clay">
+        <p role="alert" className="flex flex-wrap items-center gap-3 text-[14px] text-clay">
           {data.error}
+          <button
+            type="button"
+            onClick={data.reload}
+            className="h-8 rounded-full border border-line-input px-3 text-[12px] text-ink hover:bg-cream"
+          >
+            ลองใหม่
+          </button>
         </p>
       )}
 
@@ -161,8 +171,8 @@ export function StatusCheckView() {
                   ? "ต้องตรวจ"
                   : f === "all"
                     ? "ทั้งหมด"
-                    : FLAG_LABEL[f]}{" "}
-                {countOf(f)}
+                    : FLAG_LABEL[f]}
+                {counts && ` ${countOf(f)}`}
               </button>
             ))}
           </div>
@@ -179,8 +189,8 @@ export function StatusCheckView() {
 
         {data.loading ? (
           <div className="h-60 animate-pulse rounded-[14px] bg-line" />
-        ) : (
-          <div>
+        ) : !current ? null : (
+          <div className="overflow-x-auto">
             <table className="w-full text-left text-[13px]">
               <thead className="text-muted-ink">
                 <tr>
@@ -200,10 +210,19 @@ export function StatusCheckView() {
                       onClick={() =>
                         setOpen(open === r.plate_key ? null : r.plate_key)
                       }
-                      aria-expanded={open === r.plate_key}
                     >
                       <td className="py-2 pr-3">
-                        <div className="whitespace-nowrap font-medium">{r.plate}</div>
+                        <button
+                          type="button"
+                          aria-expanded={open === r.plate_key}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setOpen(open === r.plate_key ? null : r.plate_key);
+                          }}
+                          className="whitespace-nowrap text-left font-medium underline-offset-2 hover:underline"
+                        >
+                          {r.plate}
+                        </button>
                         <div className="text-[12px] text-muted-ink">
                           {r.truck_code ?? "–"}
                         </div>
@@ -255,7 +274,7 @@ export function StatusCheckView() {
                 ))}
               </tbody>
             </table>
-            {data.data && shown.length === 0 && (
+            {shown.length === 0 && (
               <p className="py-4 text-[13px] text-muted-ink">ไม่มีคันในกลุ่มนี้</p>
             )}
           </div>
