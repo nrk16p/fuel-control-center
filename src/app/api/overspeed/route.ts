@@ -1,13 +1,12 @@
 import { NextResponse } from "next/server"
 import clientPromise from "@/lib/mongodb"
-import { bkkMonthRange, bkkYearRange } from "@/lib/query-text"
 
 /**
- * Convert UTC datetime -> Bangkok time (UTC+7)
+ * start_datetime/end_datetime เก็บเวลาไทยตรง ๆ (naive) แต่ติด Z มา
+ * อ่านค่า UTC ตรง ๆ ได้เลย ไม่ต้องบวก 7 ชม.
  */
 function toBkkDate(dt: Date | string) {
-  const d = new Date(dt)
-  return new Date(d.getTime() + 7 * 60 * 60 * 1000)
+  return new Date(dt)
 }
 
 function dateOnly(d: Date) {
@@ -15,7 +14,7 @@ function dateOnly(d: Date) {
 }
 
 function timeOnly(d: Date) {
-  return d.toISOString().slice(11, 19) // HH:mm:ss (d เลื่อนเป็นเวลาไทยแล้ว — อ่านแบบ UTC ไม่ขึ้นกับ TZ ของเครื่อง)
+  return d.toISOString().slice(11, 19) // HH:mm:ss (ค่าที่เก็บเป็นเวลาไทยอยู่แล้ว — อ่านแบบ UTC ไม่ขึ้นกับ TZ ของเครื่อง)
 }
 
 export async function GET(request: Request) {
@@ -36,13 +35,19 @@ export async function GET(request: Request) {
 
     const query: any = {}
 
-    // ขอบเดือน/ปีตามเวลาไทย — start_datetime เก็บเป็น UTC (00:00–06:59 ไทยวันที่ 1 = วันก่อนใน UTC)
+    // start_datetime เป็นเวลาไทยที่เก็บในช่อง UTC — ใช้ขอบเที่ยงคืนตรง ๆ ไม่ต้องเลื่อน timezone
     if (year && month) {
-      query.start_datetime = bkkMonthRange(year, month)
+      query.start_datetime = {
+        $gte: new Date(Date.UTC(year, month - 1, 1)),
+        $lt: new Date(Date.UTC(year, month, 1)),
+      }
     } else if (year && !month) {
-      query.start_datetime = bkkYearRange(year)
+      query.start_datetime = {
+        $gte: new Date(Date.UTC(year, 0, 1)),
+        $lt: new Date(Date.UTC(year + 1, 0, 1)),
+      }
     } else if (!year && month) {
-      query.$expr = { $eq: [{ $month: { date: "$start_datetime", timezone: "Asia/Bangkok" } }, month] }
+      query.$expr = { $eq: [{ $month: "$start_datetime" }, month] }
     }
 
     // --------------------------------------------------
@@ -69,7 +74,7 @@ export async function GET(request: Request) {
       .toArray()
 
     // --------------------------------------------------
-    // 🔁 Enrich response (UTC -> BKK)
+    // 🔁 Enrich response (ค่าที่เก็บเป็นเวลาไทยอยู่แล้ว)
     // --------------------------------------------------
     const enriched = data.map((item) => {
       const startBkk = toBkkDate(item.start_datetime)
@@ -78,7 +83,7 @@ export async function GET(request: Request) {
       return {
         ...item,
 
-        // ✅ keep original UTC
+        // ✅ keep original value
         start_datetime: item.start_datetime,
         end_datetime: item.end_datetime,
 

@@ -73,7 +73,7 @@ export function OverspeedFilters({
           <Input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="ทะเบียน / คนขับ"
+            placeholder="ค้นหาทะเบียน"
             className="pl-8"
           />
         </div>
@@ -120,7 +120,7 @@ export function OverspeedFilters({
         onClick={onReset}
         className="ml-auto gap-2"
       >
-        <RotateCcw size={16} /> Reset
+        <RotateCcw size={16} /> ล้างตัวกรอง
       </Button>
     </div>
   )

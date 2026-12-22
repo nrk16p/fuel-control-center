@@ -1,7 +1,7 @@
 "use client"
 
 import React, { useEffect } from "react"
-import { ArrowUpDown } from "lucide-react"
+import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import type { Overspeed, SortKey } from "./types"
 import { providerByKey } from "@/lib/gps-provider"
@@ -12,11 +12,14 @@ interface ThProps {
   children: React.ReactNode
   onClick?: () => void
   center?: boolean
+  active?: boolean
+  dir?: "asc" | "desc"
 }
 
 interface TdProps {
   children: React.ReactNode
   center?: boolean
+  nowrap?: boolean
 }
 
 interface Props {
@@ -36,6 +39,8 @@ interface Props {
 
 export function OverspeedTable({
   data,
+  sortKey,
+  sortDir,
   onSort,
   page,
   pageSize,
@@ -49,13 +54,12 @@ export function OverspeedTable({
     if (!d) return "-"
     const dt = new Date(d)
     if (isNaN(dt.getTime())) return "-"
-    dt.setHours(dt.getHours() - 7)
-
-    const day = dt.getDate().toString().padStart(2, "0")
-    const month = (dt.getMonth() + 1).toString() 
-    const year = dt.getFullYear() + 543
-    const hours = dt.getHours().toString().padStart(2, "0")
-    const minutes = dt.getMinutes().toString().padStart(2, "0")
+    // ค่าที่เก็บเป็นเวลาไทยในช่อง UTC — อ่านด้วย getUTC* ไม่ขึ้นกับ TZ ของเครื่อง
+    const day = dt.getUTCDate().toString().padStart(2, "0")
+    const month = (dt.getUTCMonth() + 1).toString()
+    const year = dt.getUTCFullYear() + 543
+    const hours = dt.getUTCHours().toString().padStart(2, "0")
+    const minutes = dt.getUTCMinutes().toString().padStart(2, "0")
 
     return `${day}/${month}/${year}, ${hours}:${minutes}`
   }
@@ -72,27 +76,35 @@ export function OverspeedTable({
 
   return (
     <div className="bg-white rounded-xl border overflow-hidden">
+      <div className="overflow-x-auto">
       <table className="min-w-full text-sm">
         <thead className="bg-gray-100">
           <tr>
-            <Th onClick={() => onSort("vehicle")}>ทะเบียน</Th>
+            <Th onClick={() => onSort("vehicle")} active={sortKey === "vehicle"} dir={sortDir}>ทะเบียน</Th>
             <Th>GPS</Th>
-            <Th onClick={() => onSort("start_datetime")}>วันที่เริ่ม</Th>
-            <Th onClick={() => onSort("end_datetime")}>วันที่สิ้นสุด</Th>
+            <Th onClick={() => onSort("start_datetime")} active={sortKey === "start_datetime"} dir={sortDir}>วันที่เริ่ม</Th>
+            <Th onClick={() => onSort("end_datetime")} active={sortKey === "end_datetime"} dir={sortDir}>วันที่สิ้นสุด</Th>
 
-            <Th>duration (นาที)</Th>
-            <Th>sum_distance (กม.)</Th>
+            <Th onClick={() => onSort("duration_minutes")} active={sortKey === "duration_minutes"} dir={sortDir}>ระยะเวลา (นาที)</Th>
+            <Th onClick={() => onSort("sum_distance_km")} active={sortKey === "sum_distance_km"} dir={sortDir}>ระยะทางรวม (กม.)</Th>
 
-            <Th onClick={() => onSort("avg_speed")}>avg_speed</Th>
-            <Th onClick={() => onSort("max_speed")}>max_speed</Th>
+            <Th onClick={() => onSort("avg_speed")} active={sortKey === "avg_speed"} dir={sortDir}>ความเร็วเฉลี่ย</Th>
+            <Th onClick={() => onSort("max_speed")} active={sortKey === "max_speed"} dir={sortDir}>ความเร็วสูงสุด</Th>
 
-            <Th onClick={() => onSort("w_speed")}>w_speed</Th>
+            <Th onClick={() => onSort("w_speed")} active={sortKey === "w_speed"} dir={sortDir}>ความเร็วที่ตรวจจับ</Th>
 
-            <Th onClick={() => onSort("speed_group")}>speed_group</Th>
+            <Th onClick={() => onSort("speed_group")} active={sortKey === "speed_group"} dir={sortDir}>กลุ่มความเร็ว</Th>
           </tr>
         </thead>
 
         <tbody>
+          {data.length === 0 && (
+            <tr>
+              <td colSpan={10} className="p-6 text-center text-gray-500">
+                ไม่พบช่วงขับเร็วในช่วงที่เลือก
+              </td>
+            </tr>
+          )}
           {data.map((r) => {
 
             return (
@@ -103,8 +115,8 @@ export function OverspeedTable({
                 <Td><GpsChip source={r.source} /></Td>
 
                 {/* Date */}
-                <Td>{formatDate(r.start_datetime)}</Td>
-                <Td>{formatDate(r.end_datetime)}</Td>
+                <Td nowrap>{formatDate(r.start_datetime)}</Td>
+                <Td nowrap>{formatDate(r.end_datetime)}</Td>
 
                 {/* Duration */}
                 <Td>{formatNumber(r.duration_minutes)}</Td>
@@ -123,12 +135,14 @@ export function OverspeedTable({
           })}
         </tbody>
       </table>
+      </div>
 
       {/* Pagination */}
       <div className="flex justify-between items-center p-4 border-t bg-gray-50 text-sm">
         <span>
-          แสดง {(page - 1) * pageSize + 1}–
-          {Math.min(page * pageSize, total)} จาก {total}
+          {total === 0
+            ? "แสดง 0 จาก 0"
+            : `แสดง ${(page - 1) * pageSize + 1}–${Math.min(page * pageSize, total)} จาก ${total}`}
         </span>
 
         <div className="flex items-center gap-2">
@@ -149,8 +163,8 @@ export function OverspeedTable({
           <Button size="sm" variant="outline" disabled={page === 1} onClick={() => onPageChange(1)}>⏮</Button>
           <Button size="sm" variant="outline" disabled={page === 1} onClick={() => onPageChange(page - 1)}>◀</Button>
           <span>{page} / {totalPages}</span>
-          <Button size="sm" variant="outline" disabled={page === totalPages} onClick={() => onPageChange(page + 1)}>▶</Button>
-          <Button size="sm" variant="outline" disabled={page === totalPages} onClick={() => onPageChange(totalPages)}>⏭</Button>
+          <Button size="sm" variant="outline" disabled={page >= totalPages} onClick={() => onPageChange(page + 1)}>▶</Button>
+          <Button size="sm" variant="outline" disabled={page >= totalPages} onClick={() => onPageChange(totalPages)}>⏭</Button>
         </div>
       </div>
     </div>
@@ -169,25 +183,32 @@ function GpsChip({ source }: { source?: string }) {
   )
 }
 
-function Th({ children, onClick, center }: ThProps) {
+function Th({ children, onClick, center, active, dir }: ThProps) {
+  const align = center ? "text-center" : "text-left"
+  if (!onClick) {
+    return <th className={`p-3 select-none ${align}`}>{children}</th>
+  }
+  const Icon = active ? (dir === "asc" ? ArrowUp : ArrowDown) : ArrowUpDown
   return (
     <th
-      onClick={onClick}
-      className={`p-3 select-none ${
-        onClick ? "cursor-pointer" : ""
-      } ${center ? "text-center" : "text-left"}`}
+      aria-sort={active ? (dir === "asc" ? "ascending" : "descending") : "none"}
+      className={`p-3 select-none ${align}`}
     >
-      <div className="flex items-center gap-1">
+      <button
+        type="button"
+        onClick={onClick}
+        className="flex items-center gap-1 cursor-pointer whitespace-nowrap"
+      >
         {children}
-        {onClick && <ArrowUpDown size={14} className="text-gray-400" />}
-      </div>
+        <Icon size={14} className={active ? "text-gray-700" : "text-gray-400"} />
+      </button>
     </th>
   )
 }
 
-function Td({ children, center }: TdProps) {
+function Td({ children, center, nowrap }: TdProps) {
   return (
-    <td className={`p-3 ${center ? "text-center" : ""}`}>
+    <td className={`p-3 ${center ? "text-center" : ""} ${nowrap ? "whitespace-nowrap" : ""}`}>
       {children}
     </td>
   )

@@ -12,13 +12,12 @@ export function exportOverSpeedExcel (
     if (!d) return "-"
     const dt = new Date(d)
     if (isNaN(dt.getTime())) return "-"
-    dt.setHours(dt.getHours() - 7)
-
-    const day = dt.getDate().toString().padStart(2, "0")
-    const month = (dt.getMonth() + 1).toString() 
-    const year = dt.getFullYear() + 543
-    const hours = dt.getHours().toString().padStart(2, "0")
-    const minutes = dt.getMinutes().toString().padStart(2, "0")
+    // ค่าที่เก็บเป็นเวลาไทยในช่อง UTC — อ่านด้วย getUTC* ไม่ขึ้นกับ TZ ของเครื่อง
+    const day = dt.getUTCDate().toString().padStart(2, "0")
+    const month = (dt.getUTCMonth() + 1).toString()
+    const year = dt.getUTCFullYear() + 543
+    const hours = dt.getUTCHours().toString().padStart(2, "0")
+    const minutes = dt.getUTCMinutes().toString().padStart(2, "0")
 
     return `${day}/${month}/${year}, ${hours}:${minutes}`
   }

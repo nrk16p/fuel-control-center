@@ -60,13 +60,13 @@ export default function OverspeedPage() {
      Options
   ------------------------------------------------- */
 
-  const yearOptions = useMemo(
-    () =>
-      Array.from(new Set(data.map((d) => d.year)))
-        .filter((y): y is number => typeof y === "number")
-        .sort((a, b) => b - a),
-    [data]
-  )
+  // ปีคงที่ ไม่ดึงจากข้อมูล — ข้อมูลถูกกรองตามปีที่เลือกอยู่แล้ว เลยเห็นแค่ปีเดียว
+  const yearOptions = Array.from(
+    new Set([
+      ...Array.from({ length: currentYear - 2024 + 1 }, (_, i) => currentYear - i),
+      ...(typeof year === "number" ? [year] : []),
+    ])
+  ).sort((a, b) => b - a)
 
   /* -------------------------------------------------
      Filtering
@@ -95,7 +95,7 @@ export default function OverspeedPage() {
   // กลับหน้า 1 ทุกครั้งที่เปลี่ยน filter — กันค้างอยู่หน้าที่ไม่มีข้อมูล
   useEffect(() => {
     setPage(1)
-  }, [search, version, month, year])
+  }, [search, version, month, year, pageSize])
 
   /* -------------------------------------------------
      Sorting
@@ -167,7 +167,7 @@ export default function OverspeedPage() {
       {/* Header + Export */}
       <div className="flex items-center justify-between">
         <h1 className="text-2xl font-bold">
-          🚨 Over-Speed Summary
+          🚨 สรุปขับเร็วเกินกำหนด
         </h1>
 
         <button
@@ -196,7 +196,7 @@ export default function OverspeedPage() {
         <div role="alert" className="mb-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{loadError}</div>
       )}
       {loading ? (
-        <div className="text-gray-500">Loading...</div>
+        <div className="text-gray-500">กำลังโหลด…</div>
       ) : (
         <OverspeedTable
           data={paginated}
