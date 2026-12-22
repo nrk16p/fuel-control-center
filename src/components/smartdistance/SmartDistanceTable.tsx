@@ -64,8 +64,8 @@ function deriveCompany(plantCode?: string): Company {
 function InfoTooltip({ text }: { text: string }) {
   return (
     <span className="group relative inline-block ml-1">
-      <span className="cursor-help text-blue-500 text-xs">ⓘ</span>
-      <span className="invisible group-hover:visible absolute left-1/2 top-6 z-20 w-64 -translate-x-1/2 rounded bg-gray-900 p-2 text-xs text-white shadow">
+      <button type="button" aria-label={text} className="cursor-help text-blue-500 text-xs">ⓘ</button>
+      <span role="tooltip" className="invisible group-hover:visible group-focus-within:visible absolute left-1/2 top-6 z-20 w-64 -translate-x-1/2 rounded bg-gray-900 p-2 text-xs text-white shadow">
         {text}
       </span>
     </span>
@@ -129,6 +129,12 @@ export function SmartDistanceTable({ data }: Props) {
 
   return (
     <div className="space-y-4">
+      {/* ===== Legend ===== */}
+      <div className="flex items-center gap-2 text-xs text-gray-600">
+        <span className="inline-block h-3 w-3 rounded-sm border border-red-200 bg-red-50" />
+        แถวสีแดง = ตั๋วนี้แยกเป็นหลายเที่ยว
+      </div>
+
       {/* ===== Table ===== */}
       <div className="overflow-x-auto border rounded-lg shadow-sm">
         <table className="w-full">
@@ -140,13 +146,13 @@ export function SmartDistanceTable({ data }: Props) {
               <th rowSpan={2} className={styles.thCenter}>Company</th>
 
               <th colSpan={2} className={styles.thCenter}>
-                RMC <InfoTooltip text="ข้อมูลระยะทางจากตั๋ว" />
+                RMC <InfoTooltip text="ระยะตามตั๋ว RMC" />
               </th>
               <th colSpan={2} className={styles.thCenter}>
-                GPS <InfoTooltip text="จาก driving_log" />
+                GPS <InfoTooltip text="ระยะที่รถวิ่งจริงจาก GPS" />
               </th>
               <th colSpan={2} className={styles.thCenter}>
-                OSRM <InfoTooltip text="คำนวณจาก Map API" />
+                OSRM <InfoTooltip text="ระยะทางถนนจากแผนที่ (OSRM)" />
               </th>
 
               <th rowSpan={2} className={styles.thCenter}>Map</th>
@@ -246,7 +252,7 @@ export function SmartDistanceTable({ data }: Props) {
       </div>
 
       {/* ===== Pagination ===== */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         {/* Page size */}
         <div className="flex items-center gap-2 text-sm">
           Rows:
@@ -271,10 +277,16 @@ export function SmartDistanceTable({ data }: Props) {
         </div>
 
         <Pagination>
-          <PaginationContent>
+          <PaginationContent className="flex-wrap">
             <PaginationItem>
               <PaginationPrevious
-                onClick={() => setPage(p => Math.max(1, p - 1))}
+                href="#"
+                aria-disabled={page <= 1}
+                className={page <= 1 ? "pointer-events-none opacity-50" : undefined}
+                onClick={(e) => {
+                  e.preventDefault()
+                  setPage(p => Math.max(1, p - 1))
+                }}
               />
             </PaginationItem>
 
@@ -286,8 +298,12 @@ export function SmartDistanceTable({ data }: Props) {
               ) : (
                 <PaginationItem key={p}>
                   <PaginationLink
+                    href="#"
                     isActive={p === page}
-                    onClick={() => setPage(p)}
+                    onClick={(e) => {
+                      e.preventDefault()
+                      setPage(p)
+                    }}
                   >
                     {p}
                   </PaginationLink>
@@ -297,7 +313,13 @@ export function SmartDistanceTable({ data }: Props) {
 
             <PaginationItem>
               <PaginationNext
-                onClick={() => setPage(p => Math.min(totalPages, p + 1))}
+                href="#"
+                aria-disabled={page >= totalPages}
+                className={page >= totalPages ? "pointer-events-none opacity-50" : undefined}
+                onClick={(e) => {
+                  e.preventDefault()
+                  setPage(p => Math.min(totalPages, p + 1))
+                }}
               />
             </PaginationItem>
           </PaginationContent>

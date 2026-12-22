@@ -107,7 +107,7 @@ export default function SmartDistancePage() {
       /* 📍 Site prefix */
       if (
         siteCode &&
-        !d.SiteCode?.startsWith(siteCode)
+        !d.SiteCode?.toUpperCase().startsWith(siteCode.toUpperCase())
       ) {
         return false
       }
@@ -150,9 +150,9 @@ export default function SmartDistancePage() {
      Render
   ------------------------------------------------- */
   return (
-    <div className="p-8 space-y-6">
+    <div className="p-4 sm:p-8 space-y-6">
       {/* ================= Header ================= */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-bold">
           🗺️ Smart Distance Summary
         </h1>
@@ -192,11 +192,11 @@ export default function SmartDistancePage() {
       )}
       {loading ? (
         <div className="text-gray-500">
-          Loading smart distance…
+          กำลังโหลด…
         </div>
-      ) : filtered.length === 0 ? (
+      ) : loadError ? null : filtered.length === 0 ? (
         <div className="text-gray-500 text-sm">
-          No data for selected filters
+          ไม่พบรายการตามตัวกรองนี้
         </div>
       ) : (
         <SmartDistanceTable data={filtered} />

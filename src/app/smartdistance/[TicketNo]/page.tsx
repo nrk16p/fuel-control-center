@@ -6,6 +6,7 @@ import dynamic from "next/dynamic"
 import type { Map as LeafletMap } from "leaflet"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
+import { apiErrorText, errorText } from "@/lib/fetch-list"
 import "leaflet/dist/leaflet.css"
 
 /* ===============================
@@ -29,6 +30,18 @@ const Marker = dynamic(
 )
 const Circle = dynamic(
   () => import("react-leaflet").then(m => m.Circle),
+  { ssr: false }
+)
+// ฟัง zoomend จากในแผนที่เอง (mapRef ยังว่างตอน mount เพราะแผนที่ขึ้นหลังโหลดข้อมูล)
+const ZoomWatcher = dynamic(
+  () =>
+    import("react-leaflet").then(m => {
+      function ZoomWatcher({ onZoom }: { onZoom: (z: number) => void }) {
+        const map = m.useMapEvents({ zoomend: () => onZoom(map.getZoom()) })
+        return null
+      }
+      return ZoomWatcher
+    }),
   { ssr: false }
 )
 
@@ -75,6 +88,8 @@ export default function SmartDistanceMapPage() {
 
   const [geojson, setGeojson] = useState<GeoJSONData | null>(null)
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [notFound, setNotFound] = useState(false)
 
   const [showP2S, setShowP2S] = useState(true)
   const [showS2P, setShowS2P] = useState(true)
@@ -86,16 +101,16 @@ export default function SmartDistanceMapPage() {
   const [speedMs, setSpeedMs] = useState(800)
 
   const mapRef = useRef<LeafletMap | null>(null)
-  const leafletRef = useRef<any>(null)
+  const [L, setL] = useState<any>(null)
 
   /* ---------- Load Leaflet + plugin ---------- */
   useEffect(() => {
     let mounted = true
     async function load() {
       if (typeof window === "undefined") return
-      const L = (await import("leaflet")).default
+      const Lmod = (await import("leaflet")).default
       await import("leaflet-textpath")
-      if (mounted) leafletRef.current = L
+      if (mounted) setL(() => Lmod)
     }
     load()
     return () => {
@@ -107,18 +122,34 @@ export default function SmartDistanceMapPage() {
   useEffect(() => {
     setLoading(true)
     setGeojson(null)
+    setLoadError(null)
+    setNotFound(false)
     setCursor(0)
     setPlaying(false)
 
-    fetch(`/api/raw-smartdistance?TicketNo=${TicketNo}`)
-      .then(r => r.json())
-      .then(setGeojson)
-      .catch(() => setGeojson(null))
-      .finally(() => setLoading(false))
+    const controller = new AbortController()
+    fetch(`/api/raw-smartdistance?TicketNo=${encodeURIComponent(TicketNo)}`, { signal: controller.signal })
+      .then(async r => {
+        const body: unknown = await r.json().catch(() => null)
+        if (r.status === 404) {
+          setNotFound(true)
+          return
+        }
+        if (!r.ok || body === null) throw new Error(apiErrorText(body, r.status))
+        setGeojson(body as GeoJSONData)
+      })
+      .then(() => setLoading(false))
+      .catch(err => {
+        const msg = errorText(err)
+        if (msg === null) return
+        setLoadError(msg)
+        setLoading(false)
+      })
+    return () => controller.abort()
   }, [TicketNo])
 
   const feature = geojson?.features?.[0]
-  const coords = feature?.geometry.coordinates ?? []
+  const coords = useMemo(() => feature?.geometry.coordinates ?? [], [feature])
   const plant = feature?.properties.plant
   const site = feature?.properties.site
   const timestamps = feature?.properties.timestamps ?? []
@@ -136,9 +167,26 @@ export default function SmartDistanceMapPage() {
   }, [coords])
 
   /* ---------- Split route ---------- */
-  const splitIndex = Math.floor(coords.length / 2)
-  const p2s = coords.slice(0, splitIndex)
-  const s2p = coords.slice(splitIndex)
+  // จุดกลับรถ = จุด GPS ที่ใกล้ไซต์ที่สุด (ถ้าไม่มีพิกัดไซต์ค่อยใช้กึ่งกลาง)
+  const splitIndex = useMemo(() => {
+    if (!coords.length) return 0
+    if (!site || !Number.isFinite(site[0]) || !Number.isFinite(site[1])) {
+      return Math.floor(coords.length / 2)
+    }
+    let best = 0
+    let bestD = Infinity
+    coords.forEach((c, i) => {
+      const d = (c[0] - site[0]) ** 2 + (c[1] - site[1]) ** 2
+      if (d < bestD) {
+        bestD = d
+        best = i
+      }
+    })
+    return best
+  }, [coords, site])
+  // สองเส้นใช้จุดกลับรถร่วมกัน เส้นจะได้ไม่ขาดตรงรอยต่อ
+  const p2s = useMemo(() => coords.slice(0, splitIndex + 1), [coords, splitIndex])
+  const s2p = useMemo(() => coords.slice(splitIndex), [coords, splitIndex])
 
   const activeP2S = useMemo(
     () => p2s.slice(0, clamp(cursor + 1, 0, p2s.length)),
@@ -167,20 +215,8 @@ export default function SmartDistanceMapPage() {
     return () => clearInterval(id)
   }, [playing, coords.length, speedMs])
 
-  /* ---------- Map zoom listener (SAFE) ---------- */
-  useEffect(() => {
-    if (!mapRef.current) return
-    const map = mapRef.current
-    const onZoom = () => setZoom(map.getZoom())
-    map.on("zoomend", onZoom)
-    return () => {
-      map.off("zoomend", onZoom)
-    }
-  }, [])
-
   /* ---------- Arrow helper ---------- */
   const applyArrow = (polyline: any, color: string) => {
-    const L = leafletRef.current
     if (!L || zoom < 12 || typeof polyline.setText !== "function") return
     polyline.setText(null)
     polyline.setText(" ▶ ", {
@@ -196,16 +232,19 @@ export default function SmartDistanceMapPage() {
 
   /* ---------- Icons ---------- */
   const makeIcon = (emoji: string) =>
-    leafletRef.current?.divIcon({
+    L?.divIcon({
       html: emoji,
       className: "",
       iconSize: [24, 24],
       iconAnchor: [12, 12],
     })
 
-  const plantIcon = useMemo(() => makeIcon("🏭"), [leafletRef.current])
-  const siteIcon = useMemo(() => makeIcon("📍"), [leafletRef.current])
-  const truckIcon = useMemo(() => makeIcon("🚚"), [leafletRef.current])
+  const plantIcon = useMemo(() => makeIcon("🏭"), [L])
+  const siteIcon = useMemo(() => makeIcon("📍"), [L])
+  const truckIcon = useMemo(() => makeIcon("🚚"), [L])
+
+  // เปลี่ยน key เมื่อซูมข้ามระดับ 12 ให้เส้นถูกสร้างใหม่ ลูกศรจะได้ซ่อน/แสดงตามซูม
+  const arrowKey = zoom >= 12 ? "arrow" : "plain"
 
   /* ===============================
      Render
@@ -255,9 +294,11 @@ export default function SmartDistanceMapPage() {
 
         <CardContent>
           {loading ? (
-            <div className="text-gray-500">Loading map…</div>
-          ) : !feature ? (
-            <div className="text-gray-500">No geo data</div>
+            <div className="text-gray-500">กำลังโหลดแผนที่…</div>
+          ) : loadError ? (
+            <div role="alert" className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{loadError}</div>
+          ) : notFound || !feature ? (
+            <div className="text-gray-500">ตั๋วนี้ยังไม่มีเส้นทาง GPS</div>
           ) : (
             <>
               {/* ---------- Timeline ---------- */}
@@ -289,17 +330,20 @@ export default function SmartDistanceMapPage() {
                 style={{ height: "70vh", width: "100%" }}
               >
                 <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
+                <ZoomWatcher onZoom={setZoom} />
 
-                {showP2S && activeP2S.length > 1 && (
+                {L && showP2S && activeP2S.length > 1 && (
                   <Polyline
+                    key={`p2s-${arrowKey}`}
                     positions={activeP2S.map(([lng, lat]) => [lat, lng])}
                     pathOptions={{ color: "#2563eb", weight: 5 }}
                     eventHandlers={{ add: e => applyArrow(e.target, "#2563eb") }}
                   />
                 )}
 
-                {showS2P && activeS2P.length > 1 && (
+                {L && showS2P && activeS2P.length > 1 && (
                   <Polyline
+                    key={`s2p-${arrowKey}`}
                     positions={activeS2P.map(([lng, lat]) => [lat, lng])}
                     pathOptions={{
                       color: "#16a34a",

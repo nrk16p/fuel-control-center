@@ -21,11 +21,22 @@ export async function GET(request: Request) {
     /* ---------------------------------
        📅 Date filter (TicketCreateAt is string)
     ---------------------------------- */
-    if (year && month) {
-      const mm = month.padStart(2, "0")
-      query.TicketCreateAt = { $regex: `^${escapeRegex(year)}-${escapeRegex(mm)}` }
+    if (year && !/^\d{4}$/.test(year)) {
+      return NextResponse.json({ error: "ปีไม่ถูกต้อง" }, { status: 400 })
+    }
+    const monthNum = month ? Number(month) : null
+    if (month && (!/^\d{1,2}$/.test(month) || monthNum! < 1 || monthNum! > 12)) {
+      return NextResponse.json({ error: "เดือนไม่ถูกต้อง" }, { status: 400 })
+    }
+    const mm = monthNum ? String(monthNum).padStart(2, "0") : null
+
+    if (year && mm) {
+      query.TicketCreateAt = { $regex: `^${year}-${mm}` }
     } else if (year) {
-      query.TicketCreateAt = { $regex: `^${escapeRegex(year)}` }
+      query.TicketCreateAt = { $regex: `^${year}` }
+    } else if (mm) {
+      // เลือกเดือนแต่ปี = ทุกปี → เดือนนั้นของทุกปี
+      query.TicketCreateAt = { $regex: `^\\d{4}-${mm}` }
     }
 
     /* ---------------------------------
