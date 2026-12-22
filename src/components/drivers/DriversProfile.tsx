@@ -12,11 +12,12 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog"
 import Swal from "sweetalert2"
+import { parseNames } from "./parse-names"
 /* ================= Types ================= */
 export interface Driver {
   _id: string
-  truckno: string
-  plateh: string
+  truckno: string | null
+  plateh: string | null
   update: string
   status: string
   driver: string
@@ -42,6 +43,9 @@ export default function DriverProfile() {
   const [activeYear, setActiveYear] = useState(thisyear)
   const [activeMonth, setActiveMonth] = useState(thismonth)
   const [useractive, setUseractive] = useState<string[]>([])
+  const [pasteText, setPasteText] = useState("")
+  const [saving, setSaving] = useState(false)
+  const [loading, setLoading] = useState(false)
 
   // 🔍 filters
   const [search, setSearch] = useState("")
@@ -68,15 +72,18 @@ export default function DriverProfile() {
 
     // กดเปลี่ยนเดือนเร็ว ๆ: ใช้เฉพาะคำตอบของครั้งล่าสุด ไม่ให้เดือนเก่าทับเดือนใหม่
     const ticket = ++latestLoad.current
+    setLoading(true)
     try {
       const rows = await fetchList<Driver>(`/api/drivers?${params.toString()}`)
       if (ticket !== latestLoad.current) return
       setDrivers(rows)
       setLoadError(null)
+      setLoading(false)
     } catch (err) {
       if (ticket !== latestLoad.current) return
       setDrivers([])
       setLoadError(errorText(err))
+      setLoading(false)
     }
   }
  
@@ -99,15 +106,16 @@ export default function DriverProfile() {
 
   /* ================= Filter ================= */
   const filteredDriver = useMemo(() => {
+    const q = search.trim().toLowerCase()
     return drivers.filter((p) => {
 
       const matchSearch =
-        p.driver.toLowerCase().includes(search.toLowerCase()) ||
-        p.plateh.toLowerCase().includes(search.toLowerCase())
+        String(p.driver ?? "").toLowerCase().includes(q) ||
+        String(p.plateh ?? "").toLowerCase().includes(q)
 
       return matchSearch
     })
-  }, [drivers, search, clientFilter])
+  }, [drivers, search])
 
   // กลับหน้า 1 เมื่อผลลัพธ์เปลี่ยน (ค้นหา / เปลี่ยนเดือน-ปี)
   useEffect(() => {
@@ -129,30 +137,52 @@ export default function DriverProfile() {
 
   /* ================= Save ================= */
   const handleSave = async () => {
-
-    console.log("payload : ", useractive, months.indexOf(activeMonth) + 1, activeYear)
-
-   const res = await fetch("/api/drivers", {
-      method: editing ? "PUT" : "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(
-        editing ? { _id: editing._id, ...form } : {driver: useractive ,month: months.indexOf(activeMonth) + 1, year: activeYear}
-      ),
-    })
-
-    if (!res.ok) {
-      Swal.fire({ title: "บันทึกไม่สำเร็จ", icon: "error" })
+    if (saving) return
+    const names = useractive.map((n) => n.replace(/\s+/g, " ").trim()).filter(Boolean)
+    if (!editing && names.length === 0) {
+      Swal.fire({ title: "ยังไม่มีรายชื่อ", text: "วางรายชื่อก่อน แล้วค่อยกดบันทึก", icon: "warning" })
       return
     }
 
-    setOpen(false)
-    setEditing(null)
-    setUseractive([])
-    setForm({ truckno: "", plateh: "", update: "", status: "", driver: "" })
+    setSaving(true)
+    try {
+      const res = await fetch("/api/drivers", {
+        method: editing ? "PUT" : "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(
+          editing ? { _id: editing._id, ...form } : { driver: names, month: months.indexOf(activeMonth) + 1, year: activeYear }
+        ),
+      })
 
-    // โหลดรายการใหม่ทันที — ไม่ต้องสลับเดือนเพื่อรีเฟรช
-    await loadDrivers(activeMonth, activeYear)
-    Swal.fire({ title: "บันทึกรายชื่อสำเร็จ!", icon: "success", timer: 1500, showConfirmButton: false })
+      if (!res.ok) {
+        const data = await res.json().catch(() => null)
+        Swal.fire({ title: "บันทึกไม่สำเร็จ", text: data?.error, icon: "error" })
+        return
+      }
+      const data = await res.json().catch(() => null)
+      const notFound: string[] = Array.isArray(data?.notFound) ? data.notFound : []
+      const inserted = Number(data?.inserted ?? 0)
+
+      setOpen(false)
+      setEditing(null)
+      setUseractive([])
+      setPasteText("")
+      setForm({ truckno: "", plateh: "", update: "", status: "", driver: "" })
+
+      // โหลดรายการใหม่ทันที — ไม่ต้องสลับเดือนเพื่อรีเฟรช
+      await loadDrivers(activeMonth, activeYear)
+      if (notFound.length > 0) {
+        Swal.fire({
+          title: notFound.length === names.length ? "ไม่ได้บันทึกรายชื่อ" : "บันทึกได้บางชื่อ",
+          text: `ไม่พบข้อมูลเที่ยววิ่งเดือนนี้: ${notFound.join(", ")}`,
+          icon: inserted === 0 ? "warning" : "info",
+        })
+      } else {
+        Swal.fire({ title: "บันทึกรายชื่อสำเร็จ!", icon: "success", timer: 1500, showConfirmButton: false })
+      }
+    } finally {
+      setSaving(false)
+    }
   }
 
   /* ================= Delete ================= */
@@ -185,15 +215,15 @@ export default function DriverProfile() {
   // }
 
   const handleProcess = (value: string) => {
-  const entries = value.match(/[\u0E00-\u0E7F]+ [\u0E00-\u0E7F]+/g) || []
-
-  console.log(entries)
-  setUseractive(entries)
-}
+    setPasteText(value)
+    setUseractive(parseNames(value))
+  }
 
   const closeModal = () => {
+    if (saving) return
     setOpen(false)
     setUseractive([])
+    setPasteText("")
   }
 
 
@@ -208,13 +238,13 @@ export default function DriverProfile() {
           <label key={year} className="flex-1 text-center cursor-pointer">
             <input
               type="radio"
-              name="viewType"
+              name="year"
               value={year}
               checked={activeYear === year}
               onChange={() => handleNavChange("year", String(year))}
-              className="hidden"
+              className="sr-only peer"
             />
-            <span className={`flex items-center justify-center gap-2 rounded-md border-none py-2 px-4 transition-all duration-150 ease-in-out ${activeYear === year
+            <span className={`peer-focus-visible:ring-2 flex items-center justify-center gap-2 rounded-md border-none py-2 px-4 transition-all duration-150 ease-in-out ${activeYear === year
                 ? 'bg-white font-semibold text-slate-700 shadow-sm'
                 : 'text-slate-600 hover:text-slate-700'
               }`}>
@@ -230,13 +260,13 @@ export default function DriverProfile() {
           <label key={month} className="flex-1 text-center cursor-pointer">
             <input
               type="radio"
-              name="viewType"
+              name="month"
               value={month}
               checked={activeMonth === month}
               onChange={() => handleNavChange("month", month)}
-              className="hidden"
+              className="sr-only peer"
             />
-            <span className={`flex items-center justify-center gap-2 rounded-md border-none py-2 px-4 transition-all duration-150 ease-in-out ${activeMonth === month
+            <span className={`peer-focus-visible:ring-2 flex items-center justify-center gap-2 rounded-md border-none py-2 px-4 transition-all duration-150 ease-in-out ${activeMonth === month
                 ? 'bg-white font-semibold text-slate-700 shadow-sm'
                 : 'text-slate-600 hover:text-slate-700'
               }`}>
@@ -279,15 +309,27 @@ export default function DriverProfile() {
           </thead>
 
           <tbody>
-            { paginatedDrivers.map((p) => (
+            {loading && (
+              <tr className={`border-t ${ROW_HEIGHT}`}>
+                <td colSpan={5} className="p-2 text-center text-slate-500">กำลังโหลด…</td>
+              </tr>
+            )}
+            {!loading && filteredDriver.length === 0 && (
+              <tr className={`border-t ${ROW_HEIGHT}`}>
+                <td colSpan={5} className="p-2 text-center text-slate-500">
+                  {search.trim() ? "ไม่พบที่ค้นหา" : "ยังไม่มีรายชื่อกลุ่มเสี่ยงเดือนนี้"}
+                </td>
+              </tr>
+            )}
+            {!loading && paginatedDrivers.map((p) => (
               <tr
                 key={p._id}
                 className={`border-t hover:bg-gray-50 ${ROW_HEIGHT}`}
               >
-                <td className="p-2">{p.truckno}</td>
-                <td className="p-2 font-medium">{p.plateh}</td>
+                <td className="p-2">{p.truckno ?? "-"}</td>
+                <td className="p-2 font-medium">{p.plateh ?? "-"}</td>
                 <td className="p-2 text-center">{p.driver}</td>
-                <td className="p-2 text-center">{new Date(p.updated_at).toLocaleDateString()}</td>
+                <td className="p-2 text-center">{new Date(p.updated_at).toLocaleDateString("th-TH-u-ca-gregory", { day: "numeric", month: "short", year: "numeric" })}</td>
                 <td className="p-2 text-right space-x-2">
                   {/* <Button
                     size="sm"
@@ -299,6 +341,7 @@ export default function DriverProfile() {
                   <Button
                     size="sm"
                     variant="destructive"
+                    aria-label={`ลบ ${p.driver} ${p.plateh ?? ""}`}
                     onClick={() => handleDelete(p._id)}
                   >
                     🗑️
@@ -308,7 +351,7 @@ export default function DriverProfile() {
             ))}
 
             {/* 🧱 EMPTY ROWS TO FIX 20 ROWS */}
-            {Array.from({ length: emptyRowCount }).map((_, i) => (
+            {Array.from({ length: Math.max(0, emptyRowCount - (loading || filteredDriver.length === 0 ? 1 : 0)) }).map((_, i) => (
               <tr key={`empty-${i}`} className={`border-t ${ROW_HEIGHT}`}>
                 <td className="p-2">&nbsp;</td>
                 <td className="p-2" />
@@ -324,9 +367,15 @@ export default function DriverProfile() {
       {/* 🔢 PAGINATION */}
       <div className="flex justify-between items-center mt-4 text-sm">
         <div>
-          Showing {(page - 1) * PAGE_SIZE + 1}–
-          {Math.min(page * PAGE_SIZE, filteredDriver.length)} of{" "}
-          {filteredDriver.length}
+          {filteredDriver.length === 0 ? (
+            "0 รายการ"
+          ) : (
+            <>
+              Showing {(page - 1) * PAGE_SIZE + 1}–
+              {Math.min(page * PAGE_SIZE, filteredDriver.length)} of{" "}
+              {filteredDriver.length}
+            </>
+          )}
         </div>
 
         <div className="flex gap-2 items-center">
@@ -364,32 +413,46 @@ export default function DriverProfile() {
           </DialogHeader>
 
           <div className="space-y-3">
-              {useractive.length === 0 ? (
-                <Input
-                  onChange={(e) => handleProcess(e.target.value)}
-                  placeholder="วางรายชื่อที่นี่"
-                />
-              ) : (
-                <div className="h-100 overflow-y-auto space-y-3">
-                  {useractive.map((user, index) => (
-                    <Input
-                      key={index}
-                      value={user}
-                      onChange={(e) => {
-                        const updated = [...useractive]
-                        updated[index] = e.target.value
-                        setUseractive(updated)
-                      }}
-                    />
-                  ))}
-              </div>
+              <textarea
+                value={pasteText}
+                onChange={(e) => handleProcess(e.target.value)}
+                placeholder="วางรายชื่อที่นี่ บรรทัดละคน"
+                rows={5}
+                className="w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-xs outline-none focus-visible:ring-2"
+              />
+              {useractive.length > 0 && (
+                <>
+                  <div className="text-sm text-slate-600">พบ {useractive.length} ชื่อ</div>
+                  <div className="max-h-60 overflow-y-auto space-y-2">
+                    {useractive.map((user, index) => (
+                      <div key={index} className="flex gap-2">
+                        <Input
+                          value={user}
+                          onChange={(e) => {
+                            const updated = [...useractive]
+                            updated[index] = e.target.value
+                            setUseractive(updated)
+                          }}
+                        />
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          aria-label={`เอา ${user} ออก`}
+                          onClick={() => setUseractive(useractive.filter((_, i) => i !== index))}
+                        >
+                          ✕
+                        </Button>
+                      </div>
+                    ))}
+                  </div>
+                </>
               )}
             </div>
           <DialogFooter>
-            <Button variant="secondary" onClick={closeModal}>
+            <Button variant="secondary" onClick={closeModal} disabled={saving}>
               Cancel
             </Button>
-            <Button onClick={handleSave}>Save</Button>
+            <Button onClick={handleSave} disabled={saving}>{saving ? "กำลังบันทึก…" : "บันทึก"}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

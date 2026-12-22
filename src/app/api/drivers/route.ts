@@ -47,7 +47,36 @@ export async function POST(request: Request) {
   if (!("email" in user)) return user
   try {
     const body = await request.json()
-    const { driver, month, year } = body
+    const { driver, month, year } = body ?? {}
+
+    if (
+      !Array.isArray(driver) ||
+      driver.length === 0 ||
+      driver.length > 200 ||
+      !driver.every((d: unknown) => typeof d === "string")
+    ) {
+      return NextResponse.json(
+        { error: "driver ต้องเป็นรายชื่อ (ข้อความ) 1–200 ชื่อ" },
+        { status: 400 }
+      )
+    }
+    const names: string[] = [
+      ...new Set(
+        (driver as string[]).map((d) => d.replace(/\s+/g, " ").trim()).filter(Boolean)
+      ),
+    ]
+    const m = Number(month)
+    const y = Number(year)
+    if (
+      names.length === 0 ||
+      !Number.isInteger(m) || m < 1 || m > 12 ||
+      !Number.isInteger(y) || y < 2025
+    ) {
+      return NextResponse.json(
+        { error: "ต้องมีรายชื่อ และเดือน 1–12 กับปีตั้งแต่ 2025" },
+        { status: 400 }
+      )
+    }
 
     const clientMongo = await clientPromise
     const db = clientMongo.db("atms")
@@ -55,43 +84,49 @@ export async function POST(request: Request) {
     const colGet = db.collection("driver_cost_ticket")
     const colPost = db.collection("drivers_risk")
 
-    for (const item of driver) {
-      console.log("driver:", item)
+    const tickets = await colGet
+      .find(
+        { พจส1: { $in: names }, mmyy: `${m}/${y}` },
+        { projection: { พจส1: 1, หัว: 1, เลขรถ: 1 } }
+      )
+      .toArray()
 
-      const existing = await colGet
-        .find({
-          พจส1: item,
-          mmyy: `${month}/${year}`,
-        })
-        .toArray()
-
-      const uniquePlates = new Set()
-      const filteredExisting = existing.filter((doc) => {
-        const plate = doc["หัว"] ?? null
-        if (uniquePlates.has(plate)) {
-          return false
-        } else {
-          uniquePlates.add(plate)
-          return true
-        }
-      })
-
-      console.log("filteredExisting:", filteredExisting)
-
-      for (const doc of filteredExisting) {
-        await colPost.insertOne({
-          driver: item,
-          plateh: doc["หัว"] ?? null,
-          truckno: doc["เลขรถ"] ?? null,
-          month,
-          year,
-          created_at: new Date(),
-          updated_at: new Date(),
-        })
+    // หนึ่งแถวต่อ คนขับ + ทะเบียนหัว — อัปโหลดซ้ำหรือกดบันทึกสองครั้งก็ไม่เกิดแถวซ้ำ
+    const now = new Date()
+    const matchedNames = new Set<string>()
+    const pairs = new Map<string, { driver: string; plateh: any; truckno: any }>()
+    for (const doc of tickets) {
+      const name = doc["พจส1"] as string
+      matchedNames.add(name)
+      const plateh = doc["หัว"] ?? null
+      const key = JSON.stringify([name, plateh])
+      if (!pairs.has(key)) {
+        pairs.set(key, { driver: name, plateh, truckno: doc["เลขรถ"] ?? null })
       }
     }
 
-    return NextResponse.json({ success: true })
+    let inserted = 0
+    if (pairs.size > 0) {
+      const result = await colPost.bulkWrite(
+        [...pairs.values()].map((p) => ({
+          updateOne: {
+            filter: { driver: p.driver, plateh: p.plateh, month: m, year: y },
+            update: {
+              $set: { truckno: p.truckno, updated_at: now },
+              $setOnInsert: { created_at: now },
+            },
+            upsert: true,
+          },
+        }))
+      )
+      inserted = result.upsertedCount
+    }
+
+    return NextResponse.json({
+      success: true,
+      inserted,
+      notFound: names.filter((n) => !matchedNames.has(n)),
+    })
   } catch (error) {
     console.error("❌ POST drivers_risk error:", error)
     return NextResponse.json(
