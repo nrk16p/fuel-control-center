@@ -1,6 +1,7 @@
 import * as XLSX from "xlsx"
 import { saveAs } from "file-saver"
 import type { EngineTripSummary } from "@/components/engineon/types"
+import { dayKey } from "@/lib/gps-provider"
 
 export function exportEngineOnExcel(
   rows: EngineTripSummary[],
@@ -11,14 +12,20 @@ export function exportEngineOnExcel(
 
   // 🔁 map data → column ที่อยาก export
   const data = rows.map((r) => ({
-    วันที่: r.Date,
+    วันที่: dayKey(r.Date),
     ทะเบียน: r.TruckPlateNo,
     ...(gpsOf ? { GPS: gpsOf(r) } : {}),
     คนขับ: r.Supervisor ?? "",
-    "Engine-On (นาที)": r.TotalMinutes,
-    "Engine-On (แสดงผล)": r.Duration_str,
+    "Engine-On นอกแพลนท์ (นาที)": r.total_engine_on_min_not_plant ?? "",
+    "Engine-On นอกแพลนท์": r.not_plant_hhmm ?? "",
+    "ลิตร นอกแพลนท์": r.not_plant_liter ?? "",
+    "Engine-On ในแพลนท์ (นาที)": r.TotalMinutes,
+    "Engine-On ในแพลนท์": r.Duration_str,
+    "สำรองเวลาโหลด (นาที)": r["สำรองเวลาโหลด"] ?? "",
+    "ส่วนต่าง (นาที)": r["ส่วนต่าง"] ?? "",
+    ส่วนต่าง: r["ส่วนต่าง_hhmm"] ?? "",
     Trip: r["#trip"],
-    ลิตร: r.จำนวนลิตร ?? "",
+    "ลิตร ในแพลนท์": r.จำนวนลิตร ?? "",
     Version: r.version_type,
     ปี: r.year,
     เดือน: r.month,
