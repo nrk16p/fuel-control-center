@@ -1,7 +1,6 @@
 "use client"
 
 import { useState } from "react"
-import { exportToExcel } from "@/lib/exportToExcel"
 import type { Report, ReportRow } from "@/lib/fuel-report"
 import type { CoverageRow, FuelSettings } from "@/lib/fuel-types"
 import { fmtDateKey } from "@/lib/thai-time"
@@ -72,8 +71,13 @@ export function ReportTab() {
             </label>
             <button
               type="button"
-              disabled={!report.data?.rows.length}
-              onClick={() => report.data && exportToExcel(report.data.rows, `fuel-losses-${report.data.from}-${report.data.to}.xlsx`)}
+              disabled={report.loading || !!report.error || !report.data?.rows.length}
+              onClick={async () => {
+                const data = report.data
+                if (!data) return
+                const { exportToExcel } = await import("@/lib/exportToExcel")
+                exportToExcel(data.rows, `fuel-losses-${data.from}-${data.to}.xlsx`)
+              }}
               className="h-9 rounded-[12px] border border-line-input bg-surface px-3 text-[13px] text-forest disabled:opacity-40"
             >
               ส่งออก Excel
@@ -153,6 +157,7 @@ export function ReportTab() {
         date={coverageDate || coverage.data?.date || ""}
         rows={coverage.data?.rows ?? []}
         loading={coverage.loading}
+        error={coverage.error}
         onDateChange={setCoverageDate}
       />
 
@@ -162,7 +167,10 @@ export function ReportTab() {
           initial={settings.data.settings}
           updatedAt={settings.data.updated_at}
           updatedBy={settings.data.updated_by ?? null}
-          onSaved={settings.reload}
+          onSaved={() => {
+            settings.reload()
+            report.reload()
+          }}
         />
       )}
     </div>

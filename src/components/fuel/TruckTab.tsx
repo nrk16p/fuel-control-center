@@ -38,6 +38,7 @@ export function TruckTab() {
   const query = new URLSearchParams({ plate })
   if (from) query.set("from", from)
   if (to) query.set("to", to)
+  if (source) query.set("source", source)
   const data = useJson<SeriesResponse>(plate ? `/api/fuel/series?${query.toString()}` : null)
 
   const plates = [...new Set((coverage.data?.rows ?? []).map((r) => r.plate))].sort((a, b) => a.localeCompare(b))

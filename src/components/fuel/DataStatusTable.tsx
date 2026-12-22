@@ -2,14 +2,14 @@
 
 import { useState } from "react"
 import type { CoverageRow, CoverageStatus } from "@/lib/fuel-types"
-import { COVERAGE_LABEL, SOURCE_LABEL } from "./labels"
+import { COVERAGE_LABEL, SOURCE_LABEL, TANK_FROM_LABEL } from "./labels"
 
-type Props = { date: string; rows: CoverageRow[]; loading: boolean; onDateChange: (date: string) => void }
+type Props = { date: string; rows: CoverageRow[]; loading: boolean; error?: string | null; onDateChange: (date: string) => void }
 
 const STATUSES: CoverageStatus[] = ["no_data", "offline", "no_sensor", "stuck", "ok"]
 
 /** สถานะข้อมูลรายคัน: แหล่ง, ข้อมูลล่าสุด, สถานะ, ขนาดถังและที่มา */
-export function DataStatusTable({ date, rows, loading, onDateChange }: Props) {
+export function DataStatusTable({ date, rows, loading, error = null, onDateChange }: Props) {
   const [status, setStatus] = useState<CoverageStatus | "">("")
   const counts = STATUSES.map((s) => [s, rows.filter((r) => r.status === s).length] as const)
   const shown = status ? rows.filter((r) => r.status === status) : rows
@@ -43,6 +43,11 @@ export function DataStatusTable({ date, rows, loading, onDateChange }: Props) {
           </button>
         ))}
       </div>
+      {error && (
+        <p role="alert" className="text-[14px] text-clay">
+          {error}
+        </p>
+      )}
       {loading ? (
         <div className="h-40 animate-pulse rounded-[14px] bg-line" />
       ) : (
@@ -73,13 +78,15 @@ export function DataStatusTable({ date, rows, loading, onDateChange }: Props) {
                   <td className="py-1 pr-3">{r.last ?? "–"}</td>
                   <td className="py-1 pr-3">{r.moved_km.toFixed(1)} กม.</td>
                   <td className="py-1">
-                    {r.tank_l} L · {r.tank_from}
+                    {r.tank_l} L · {TANK_FROM_LABEL[r.tank_from] ?? r.tank_from}
                   </td>
                 </tr>
               ))}
             </tbody>
           </table>
-          {shown.length === 0 && <p className="py-3 text-[13px] text-muted-ink">ไม่มีข้อมูลของวันที่นี้</p>}
+          {shown.length === 0 && (
+            <p className="py-3 text-[13px] text-muted-ink">{status && rows.length > 0 ? "ไม่มีรถสถานะนี้" : "ไม่มีข้อมูลของวันที่นี้"}</p>
+          )}
         </div>
       )}
     </section>

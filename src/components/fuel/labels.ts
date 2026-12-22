@@ -35,6 +35,14 @@ export const COVERAGE_LABEL: Record<CoverageStatus, string> = {
   no_data: "ไม่มีข้อมูล",
 }
 
+/** ที่มาของขนาดถัง (fuel_tanks.tank_from) */
+export const TANK_FROM_LABEL: Record<string, string> = {
+  atms: "ตาม ATMS",
+  calibrated: "เทียบจาก GPS สองแหล่ง",
+  observed: "จากค่าสูงสุดที่เคยเห็น",
+  default: "ค่าตั้งต้น ยังไม่รู้ขนาดจริง",
+}
+
 export const STATUS_FILTER_LABEL: Record<StatusFilter, string> = {
   waiting: "รอตรวจ",
   decided: "ตัดสินแล้ว",
