@@ -2,13 +2,14 @@
 
 import { useEffect, useState } from "react"
 import Link from "next/link"
+import { JOBS } from "@/lib/pipeline-jobs"
 
 type Tone = "forest" | "clay" | "ink"
 
 type StatState =
   | { status: "loading" }
   | { status: "error"; message: string }
-  | { status: "ok"; value: string; tone?: Tone; label?: string; hint?: string }
+  | { status: "ok"; value: string; tone?: Tone; label?: string; hint?: string; note?: string }
 
 const TONE_CLASS: Record<Tone, string> = {
   forest: "text-forest",
@@ -31,11 +32,11 @@ async function getJson<T>(url: string): Promise<T> {
   return res.json()
 }
 
-const errMsg = (e: unknown) => `โหลดข้อมูลไม่สำเร็จ (${e instanceof Error ? e.message : String(e)})`
+const errMsg = () => "โหลดไม่ได้ ลองรีเฟรช"
 
 /* ---------- 1) เคสน้ำมันน่าสงสัยเดือนนี้ ---------- */
 
-type ReviewRow = { _id: unknown; decision?: string; revision_of?: unknown }
+type ReviewRow = { _id: unknown; decision?: string; revision_of?: unknown; start_ts?: number }
 
 async function loadSuspicious(): Promise<StatState> {
   const now = new Date()
@@ -49,8 +50,14 @@ async function loadSuspicious(): Promise<StatState> {
 
   // รีวิวที่ถูกแก้ภายหลัง (มีรีวิวอื่นอ้าง revision_of) ไม่นับ — นับเฉพาะผลล่าสุด
   const superseded = new Set(rows.map((r) => r.revision_of).filter(Boolean).map(String))
+  // API คืนเคสที่คาบเกี่ยวเดือน — นับเฉพาะเคสที่เริ่มในเดือนนี้ ให้ตรงกับหน้ารายงาน
   const n = rows.filter(
-    (r) => !superseded.has(String(r._id)) && r.decision === "reviewed_suspicious"
+    (r) =>
+      typeof r.start_ts === "number" &&
+      r.start_ts >= startTs &&
+      r.start_ts <= endTs &&
+      !superseded.has(String(r._id)) &&
+      r.decision === "reviewed_suspicious"
   ).length
   const capped = rows.length >= 500 // API คืนสูงสุด 500 แถว
 
@@ -66,14 +73,8 @@ async function loadSuspicious(): Promise<StatState> {
 
 type EngineRow = { TruckPlateNo?: string; Date?: string; "ส่วนต่าง"?: number }
 
-async function loadEngineOn(): Promise<StatState> {
-  const yesterday = new Date()
-  yesterday.setDate(yesterday.getDate() - 1)
-
-  const rows = await getJson<EngineRow[]>(
-    `/api/engineon/summary?year=${yesterday.getFullYear()}&month=${yesterday.getMonth() + 1}`
-  )
-
+async function fetchEngineMonth(year: number, month: number): Promise<Map<string, EngineRow[]>> {
+  const rows = await getJson<EngineRow[]>(`/api/engineon/summary?year=${year}&month=${month}`)
   const byDay = new Map<string, EngineRow[]>()
   for (const r of rows) {
     if (!r.Date) continue
@@ -84,8 +85,21 @@ async function loadEngineOn(): Promise<StatState> {
     if (list) list.push(r)
     else byDay.set(key, [r])
   }
+  return byDay
+}
+
+async function loadEngineOn(): Promise<StatState> {
+  const yesterday = new Date()
+  yesterday.setDate(yesterday.getDate() - 1)
+
+  let byDay = await fetchEngineMonth(yesterday.getFullYear(), yesterday.getMonth() + 1)
   if (byDay.size === 0) {
-    return { status: "error", message: "ยังไม่มีข้อมูล Engine-On ของเดือนนี้" }
+    // ต้นเดือนก่อน ETL ลงวันแรก — ถอยไปดูวันล่าสุดของเดือนก่อน
+    const prev = new Date(yesterday.getFullYear(), yesterday.getMonth() - 1, 1)
+    byDay = await fetchEngineMonth(prev.getFullYear(), prev.getMonth() + 1)
+  }
+  if (byDay.size === 0) {
+    return { status: "error", message: "ยังไม่มีข้อมูล Engine-On ล่าสุด" }
   }
 
   // ETL รัน 04:00 / 06:30 — ใช้วันล่าสุดที่มีข้อมูล (ปกติคือเมื่อวาน)
@@ -118,9 +132,26 @@ async function loadEngineOn(): Promise<StatState> {
 type EtlJob = { job_type?: string; status?: string; start_time?: string; end_time?: string }
 
 async function loadPipeline(): Promise<StatState> {
-  const jobs = await getJson<EtlJob[]>("/api/etl_jobs")
+  const jobs = await getJson<EtlJob[]>("/api/etl_jobs?limit=20")
   const job = jobs[0]
   if (!job) return { status: "error", message: "ยังไม่มีประวัติ Pipeline" }
+
+  // รอบล่าสุดของแต่ละงาน (API เรียงจากเริ่มใหม่สุด) — งานไหนพังรอบล่าสุดต้องเห็น แม้มีงานอื่นรันทีหลัง
+  const latestByType = new Map<string, EtlJob>()
+  for (const j of jobs) {
+    const t = j.job_type ?? ""
+    if (!latestByType.has(t)) latestByType.set(t, j)
+  }
+  const jobName = (t?: string) => JOBS.find((d) => d.type === t || d.ncacType === t)?.name ?? t ?? "ไม่ทราบชื่อ"
+  const failed = [...latestByType.values()].filter((j) => j.status === "failed")
+  if (failed.length > 0) {
+    return {
+      status: "ok",
+      value: `ล้มเหลว ${failed.length} งาน`,
+      tone: "clay",
+      note: failed.map((j) => jobName(j.job_type)).join(", "),
+    }
+  }
 
   const at = job.end_time ?? job.start_time
   let when = ""
@@ -144,7 +175,7 @@ async function loadPipeline(): Promise<StatState> {
     status: "ok",
     value: when ? `${s.text} · ${when}` : s.text,
     tone: s.tone,
-    hint: job.job_type ? `งาน: ${job.job_type}` : undefined,
+    hint: job.job_type ? `งาน: ${jobName(job.job_type)}` : undefined,
   }
 }
 
@@ -172,19 +203,23 @@ function StatCard({
   }
 
   const shownLabel = state.status === "ok" && state.label ? state.label : label
-  const title = state.status === "error" ? state.message : state.hint
+  const title = state.status === "ok" ? state.hint : undefined
 
   return (
     <Link href={href} className={base} title={title}>
       <span className="block text-[13px] text-muted-ink">{shownLabel}</span>
       {state.status === "ok" ? (
-        <span className={`block text-[20px] font-semibold ${TONE_CLASS[state.tone ?? "ink"]}`}>
-          {state.value}
-        </span>
+        <>
+          <span className={`block text-[20px] font-semibold ${TONE_CLASS[state.tone ?? "ink"]}`}>
+            {state.value}
+          </span>
+          {state.note && <span className="block text-[12px] text-muted-ink">{state.note}</span>}
+        </>
       ) : (
-        <span className="block text-[20px] font-semibold text-muted-ink">
-          —<span className="sr-only"> ({state.message})</span>
-        </span>
+        <>
+          <span className="block text-[20px] font-semibold text-muted-ink">—</span>
+          <span className="block text-[12px] text-muted-ink">{state.message}</span>
+        </>
       )}
     </Link>
   )
@@ -200,7 +235,7 @@ export function HeroStats() {
     const run = (load: () => Promise<StatState>, set: (s: StatState) => void) =>
       load()
         .then((s) => alive && set(s))
-        .catch((e) => alive && set({ status: "error", message: errMsg(e) }))
+        .catch(() => alive && set({ status: "error", message: errMsg() }))
 
     run(loadSuspicious, setFuel)
     run(loadEngineOn, setEngine)
@@ -212,7 +247,7 @@ export function HeroStats() {
 
   return (
     <div className="flex flex-wrap gap-3">
-      <StatCard href="/fueldetection" label="เคสน่าสงสัยเดือนนี้" state={fuel} />
+      <StatCard href="/fueldetection?tab=report" label="เคสน่าสงสัยเดือนนี้" state={fuel} />
       <StatCard href="/engineon" label="ติดเครื่องนาน (เมื่อวาน)" state={engine} />
       <StatCard href="/pipeline" label="Pipeline ล่าสุด" state={pipeline} />
     </div>

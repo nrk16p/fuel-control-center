@@ -14,6 +14,7 @@ import {
   LayoutDashboard,
   RefreshCw,
   Route,
+  ScanSearch,
   Search,
   Users,
   type LucideIcon,
@@ -62,6 +63,13 @@ const MODULES: Module[] = [
     desc: "ตรวจจับน้ำมันลดผิดปกติ พร้อม workflow ตรวจสอบ",
     value: "ตรวจสอบย้อนหลังได้",
     icon: Droplet,
+  },
+  {
+    title: "เช็กกราฟรถวิ่ง",
+    href: "/fuel-status",
+    desc: "ดูกราฟน้ำมันกับการวิ่งของรถแต่ละคัน",
+    value: "เปิดดูกราฟ",
+    icon: ScanSearch,
   },
   {
     title: "SmartDistance",
@@ -157,7 +165,7 @@ function HeaderSearch() {
         type="search"
         value={q}
         onChange={(e) => setQ(e.target.value)}
-        placeholder="ค้นหาทะเบียน คนขับ…"
+        placeholder="ค้นหาทะเบียนรถ เช่น 71-8623"
         className="h-11 w-full rounded-[14px] border border-line-input bg-surface pr-4 pl-10 text-[15px] text-ink placeholder:text-muted-ink focus-visible:border-forest focus-visible:ring-2 focus-visible:ring-forest/30 focus-visible:outline-none"
       />
     </form>
