@@ -12,7 +12,8 @@ import { SeriesChart } from "./SeriesChart"
 import { useJson } from "./useJson"
 
 type Detail = { event: FuelEvent; series: SourceSeries[]; history: FuelEvent[] }
-type Props = { eventId: string; onClose: () => void; children: ReactNode }
+/** children รับเหตุการณ์ที่โหลดมา — ใช้ได้แม้เหตุการณ์ไม่อยู่ในรายการที่โหลดไว้ (ลิงก์ ?event= / ตรวจก่อน) */
+type Props = { eventId: string; onClose: () => void; children: (event: FuelEvent) => ReactNode }
 
 function PanelShell({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   return (
@@ -119,7 +120,7 @@ export function EventPanel({ eventId, onClose, children }: Props) {
         </div>
       </div>
 
-      {children}
+      {children(event)}
 
       <div className="rounded-[22px] border border-line bg-surface p-4">
         <h3 className="text-[14px] font-semibold text-ink">เหตุการณ์อื่นของคันนี้ (30 วัน)</h3>

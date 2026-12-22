@@ -55,6 +55,7 @@ export function QueueTab() {
   const [pendingLoss, setPendingLoss] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [panelTick, setPanelTick] = useState(0)
   const noteRef = useRef<HTMLTextAreaElement>(null)
 
   const summary = useJson<SummaryResponse>(filters.to ? `/api/fuel/summary?date=${filters.to}` : "/api/fuel/summary")
@@ -73,12 +74,16 @@ export function QueueTab() {
   )
 
   // ผลการตัดสินที่เพิ่งบันทึก ทับบนรายการ (ไม่ต้องรอโหลดใหม่)
-  const events = (list.data?.events ?? []).map((e) =>
-    decided[e._id] ? { ...e, status: "decided" as const, decision: decided[e._id] } : e,
-  )
+  const withDecided = (e: FuelEvent): FuelEvent =>
+    decided[e._id] ? { ...e, status: "decided" as const, decision: decided[e._id] } : e
+  // รายการโหลดไม่ผ่าน = ไม่โชว์ข้อมูลชุดเก่าค้างไว้
+  const events = list.error ? [] : (list.data?.events ?? []).map(withDecided)
   const ids = events.map((e) => e._id)
-  const more = list.data ? nextLimit(limit, list.data.total) : null
-  const selected = events.find((e) => e._id === selectedId) ?? null
+  const more = list.data && !list.error ? nextLimit(limit, list.data.total) : null
+  // เหตุการณ์ที่เลือกอาจไม่อยู่ในรายการ (กดจาก "ตรวจก่อน" หรือลิงก์ ?event=) — แผงจะโหลดเองจาก id
+  const listed =
+    events.find((e) => e._id === selectedId) ?? summary.data?.checkFirst.find((e) => e._id === selectedId) ?? null
+  const selected = listed ? withDecided(listed) : null
   const shownFilters: QueueFilters = {
     ...filters,
     from: filters.from || list.data?.filter.from || "",
@@ -93,19 +98,28 @@ export function QueueTab() {
   }
 
   async function save(decision: Decision) {
-    if (!selected || saving) return
+    const id = selectedId
+    if (!id || saving) return
     setSaving(true)
     setError(null)
-    const failed = await postDecision(selected._id, decision, note)
+    const failed = await postDecision(id, decision, note)
     setSaving(false)
     if (failed) {
+      if (failed.status === 409) {
+        // มีคนตัดสินไปก่อน — โหลดรายการกับแผงใหม่ให้เห็นผลล่าสุด
+        setError("มีคนตัดสินเหตุการณ์นี้ไปก่อนแล้ว โหลดผลล่าสุดมาให้แล้ว")
+        setPendingLoss(false)
+        setPanelTick((t) => t + 1)
+        list.reload()
+        return
+      }
       setError(failed.error)
       if (failed.status === 404) list.reload() // งานกลางคืนแทนที่เหตุการณ์แล้ว
       return
     }
-    const updated = events.map((e) => (e._id === selected._id ? { ...e, status: "decided" as const, decision } : e))
-    setDecided((prev) => ({ ...prev, [selected._id]: decision }))
-    select(nextWaitingId(updated, selected._id))
+    const updated = events.map((e) => (e._id === id ? { ...e, status: "decided" as const, decision } : e))
+    setDecided((prev) => ({ ...prev, [id]: decision }))
+    select(nextWaitingId(updated, id))
   }
 
   function choose(decision: Decision) {
@@ -159,14 +173,15 @@ export function QueueTab() {
       />
       <div className="grid gap-4 lg:grid-cols-[minmax(300px,400px)_minmax(0,1fr)]">
         <section aria-label="คิวเหตุการณ์" className="space-y-2">
-          <p className="text-[13px] text-muted-ink">
-            {list.loading
-              ? "กำลังโหลด…"
-              : listCaption(events.length, list.data?.total ?? events.length)}
-          </p>
-          {list.error && (
+          {list.error ? (
             <p role="alert" className="text-[14px] text-clay">
               {list.error}
+            </p>
+          ) : (
+            <p className="text-[13px] text-muted-ink">
+              {list.loading
+                ? "กำลังโหลด…"
+                : listCaption(events.length, list.data?.total ?? events.length)}
             </p>
           )}
           {!list.loading && !list.error && events.length === 0 && (
@@ -185,21 +200,26 @@ export function QueueTab() {
             </button>
           )}
         </section>
-        {selected ? (
+        {selectedId ? (
           <div className="fixed inset-0 z-40 overflow-y-auto bg-cream p-4 lg:static lg:z-auto lg:overflow-visible lg:bg-transparent lg:p-0">
-            <EventPanel key={selected._id} eventId={selected._id} onClose={() => select(null)}>
-              <DecisionBar
-                suggestion={selected.suggestion}
-                current={selected.decision}
-                pendingLoss={pendingLoss}
-                note={note}
-                saving={saving}
-                error={error}
-                noteRef={noteRef}
-                onChoose={choose}
-                onNoteChange={setNote}
-                onSaveLoss={() => void save("real_loss")}
-              />
+            <EventPanel key={`${selectedId}#${panelTick}`} eventId={selectedId} onClose={() => select(null)}>
+              {(loaded) => {
+                const shown = selected ?? withDecided(loaded)
+                return (
+                  <DecisionBar
+                    suggestion={shown.suggestion}
+                    current={shown.decision}
+                    pendingLoss={pendingLoss}
+                    note={note}
+                    saving={saving}
+                    error={error}
+                    noteRef={noteRef}
+                    onChoose={choose}
+                    onNoteChange={setNote}
+                    onSaveLoss={() => void save("real_loss")}
+                  />
+                )
+              }}
             </EventPanel>
           </div>
         ) : (
