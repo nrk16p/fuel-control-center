@@ -1,5 +1,4 @@
 import "./globals.css"
-import "leaflet/dist/leaflet.css" // ✅ Global import for Leaflet map styling
 
 import type { Metadata } from "next"
 import { Anuphan, Fraunces } from "next/font/google"

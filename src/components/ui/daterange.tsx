@@ -15,10 +15,17 @@ export const DateRange = ({ value, onChange, placeholder, className, ...props } 
 
     useEffect(() => {
         if (value && value.from && value.to) {
-            setStartDate(value.from);
-            setEndDate(value.to);
-            setTempStartDate(value.from);
-            setTempEndDate(value.to);
+            // ตัดเวลาออกให้เหลือเที่ยงคืน ไม่งั้นเทียบวันกับปฏิทินไม่ตรง
+            const toDay = (v: any) => {
+                const d = new Date(v);
+                return new Date(d.getFullYear(), d.getMonth(), d.getDate());
+            };
+            const from = toDay(value.from);
+            const to = toDay(value.to);
+            setStartDate(from);
+            setEndDate(to);
+            setTempStartDate(from);
+            setTempEndDate(to);
         }
     }, [value]);
 
@@ -32,12 +39,19 @@ export const DateRange = ({ value, onChange, placeholder, className, ...props } 
     useEffect(() => {
         const handleClickOutside = (event: MouseEvent) => {
             if (dropdownRef.current && !(dropdownRef.current as any).contains(event.target)) {
-                setIsOpen(false);
+                closePicker();
             }
         };
         document.addEventListener("mousedown", handleClickOutside);
         return () => document.removeEventListener("mousedown", handleClickOutside);
-    }, []);
+    }, [startDate, endDate]);
+
+    // ปิดโดยไม่เลือก: คืนค่าที่จิ้มค้างไว้กลับเป็นช่วงเดิม
+    const closePicker = () => {
+        setTempStartDate(startDate);
+        setTempEndDate(endDate);
+        setIsOpen(false);
+    };
 
     const formatDate = (date: Date) => {
         if (!date) return "";
@@ -71,13 +85,17 @@ export const DateRange = ({ value, onChange, placeholder, className, ...props } 
     };
 
     const applyDateRange = () => {
+        if (!tempStartDate) return;
+        // เลือกวันเดียว = ช่วง 1 วัน
+        const to = tempEndDate || tempStartDate;
         setStartDate(tempStartDate);
-        setEndDate(tempEndDate);
+        setEndDate(to);
+        setTempEndDate(to);
         
         if (onChange) {
             onChange({
                 from: tempStartDate,
-                to: tempEndDate
+                to
             });
         }
         
@@ -167,12 +185,12 @@ export const DateRange = ({ value, onChange, placeholder, className, ...props } 
     };
 
     return (
-        <div className="relative" ref={dropdownRef} style={{ zIndex: 99999 }}>
+        <div className="relative" ref={dropdownRef}>
             <input
                 type="text"
                 readOnly
                 value={getDisplayValue()}
-                onClick={() => setIsOpen(!isOpen)}
+                onClick={() => (isOpen ? closePicker() : setIsOpen(true))}
                 placeholder={placeholder || "เลือกช่วงวันที่"}
                 className={className}
                 {...props}
@@ -184,10 +202,7 @@ export const DateRange = ({ value, onChange, placeholder, className, ...props } 
             </div> */}
 
             {isOpen && (
-                <div 
-                    className="relative top-full left-0 mt-1 bg-white rounded-lg shadow-lg border p-4 w-80"
-                    style={{ zIndex: 99999 }}
-                >
+                <div className="absolute top-full left-0 z-30 mt-1 w-80 max-w-[calc(100vw-2rem)] rounded-lg border bg-white p-4 shadow-lg">
                     {/* Header */}
                     <div className="flex justify-between items-center mb-4">
                         <div className="flex items-center space-x-2">
@@ -257,7 +272,7 @@ export const DateRange = ({ value, onChange, placeholder, className, ...props } 
                         <div className="flex space-x-2">
                             <button
                                 type="button"
-                                onClick={() => setIsOpen(false)}
+                                onClick={closePicker}
                                 className="px-3 py-2 text-sm text-gray-600 hover:text-gray-800 border border-gray-300 rounded"
                             >
                                 ยกเลิก

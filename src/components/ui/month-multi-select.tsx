@@ -30,7 +30,7 @@ export function MonthMultiSelect({
     }
 
     return (
-        <div className={cn("flex items-center gap-1 p-1 bg-slate-100 rounded-lg flex-wrap", className)}>
+        <div role="group" aria-label="เลือกเดือน" className={cn("flex items-center gap-1 p-1 bg-slate-100 rounded-lg flex-wrap", className)}>
             {months.map((month) => {
                 const isSelected = value.includes(month)
                 return (
@@ -38,6 +38,7 @@ export function MonthMultiSelect({
                         key={month}
                         type="button"
                         onClick={() => toggleMonth(month)}
+                        aria-pressed={isSelected}
                         className={cn(
                             "flex items-center justify-center gap-1.5 rounded-md border-none py-2 px-3 transition-all duration-150 ease-in-out text-sm whitespace-nowrap",
                             isSelected

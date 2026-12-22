@@ -151,12 +151,29 @@ function SidebarBody({ onNavigate }: { onNavigate?: () => void }) {
 export default function Sidebar() {
   const [open, setOpen] = useState(false)
   const closeRef = useRef<HTMLButtonElement>(null)
+  const menuBtnRef = useRef<HTMLButtonElement>(null)
 
   // Esc ปิด + ล็อก scroll + โฟกัสปุ่มปิด
   useEffect(() => {
     if (!open) return
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") setOpen(false)
+      // วนโฟกัสอยู่ใน drawer ไม่ให้ Tab หลุดไปหลังฉากมืด
+      if (e.key === "Tab") {
+        const items = document
+          .getElementById("mobile-sidebar")
+          ?.querySelectorAll<HTMLElement>("a[href], button")
+        if (!items || items.length === 0) return
+        const first = items[0]
+        const last = items[items.length - 1]
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault()
+          last.focus()
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault()
+          first.focus()
+        }
+      }
     }
     document.addEventListener("keydown", onKey)
     const prevOverflow = document.body.style.overflow
@@ -165,6 +182,7 @@ export default function Sidebar() {
     return () => {
       document.removeEventListener("keydown", onKey)
       document.body.style.overflow = prevOverflow
+      menuBtnRef.current?.focus()
     }
   }, [open])
 
@@ -179,6 +197,7 @@ export default function Sidebar() {
       <div className="sticky top-0 z-40 flex items-center justify-between bg-forest px-4 py-3 lg:hidden">
         <Logo />
         <button
+          ref={menuBtnRef}
           type="button"
           onClick={() => setOpen(true)}
           aria-label="เปิดเมนู"

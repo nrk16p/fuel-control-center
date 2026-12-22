@@ -41,7 +41,7 @@ export function YearMultiSelect({
     }
 
     return (
-        <div className={cn("flex items-center gap-1 p-1 bg-slate-100 rounded-lg", className)}>
+        <div role="group" aria-label="เลือกปี" className={cn("flex items-center gap-1 p-1 bg-slate-100 rounded-lg", className)}>
             {years.map((year) => {
                 const isSelected = value.includes(year) 
                 return (
@@ -49,6 +49,7 @@ export function YearMultiSelect({
                         key={year}
                         type="button"
                         onClick={() => toggleYear(year)}
+                        aria-pressed={isSelected}
                         className={cn(
                             "flex items-center justify-center gap-1.5 rounded-md border-none py-2 px-4 transition-all duration-150 ease-in-out text-sm",
                             isSelected
