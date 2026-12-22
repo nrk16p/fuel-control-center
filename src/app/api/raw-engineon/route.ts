@@ -30,7 +30,8 @@ export async function GET(req: Request) {
      */
     const filter: any = { _id: { $regex: pattern } }
 
-    const docs = await collection.find(filter).maxTimeMS(5000).toArray()
+    // คันเดียววันเดียวมีไม่กี่ชิ้น (_1, _2 …) — ตั้งเพดานไว้กันผลพุ่ง
+    const docs = await collection.find(filter).limit(500).maxTimeMS(5000).toArray()
 
     if (!docs || docs.length === 0) {
       return NextResponse.json([], { status: 404 })
