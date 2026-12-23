@@ -12,8 +12,12 @@ import {
   FLAGGED,
   FLAG_LABEL,
   FLAG_TONE,
+  NO_FILTERS,
+  matchesFilters,
   matchesStatus,
+  optionsOf,
   type GpsBox,
+  type RowFilters,
   type StatusCheck,
   type StatusFilter,
   type StatusRow,
@@ -62,24 +66,57 @@ export function StatusCheckView() {
       ? (params.get("show") as StatusFilter)
       : "flagged",
   );
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(() => params.get("q") ?? "");
+  const [extra, setExtra] = useState<RowFilters>(() => ({
+    fleet: params.get("fleet") ?? "",
+    plant: params.get("plant") ?? "",
+    box: (["besttech", "terminus", "none"] as const).find((b) => b === params.get("box")) ?? "",
+    atms: params.get("atms") ?? "",
+  }));
   const [open, setOpen] = useState<string | null>(null);
+
+  // ตัวกรองติดไปกับลิงก์ ส่งต่อให้คนอื่นแล้วเห็นแบบเดียวกัน
+  const syncUrl = (next: { date?: string; show?: StatusFilter; q?: string; extra?: RowFilters }) => {
+    const e = next.extra ?? extra;
+    const p = new URLSearchParams();
+    p.set("date", next.date ?? date);
+    const show = next.show ?? filter;
+    if (show !== "flagged") p.set("show", show);
+    const q = (next.q ?? query).trim();
+    if (q) p.set("q", q);
+    for (const k of ["fleet", "plant", "box", "atms"] as const) if (e[k]) p.set(k, e[k]);
+    router.replace(`/fuel-status?${p.toString()}`, { scroll: false });
+  };
+  const setShow = (f: StatusFilter) => {
+    setFilter(f);
+    syncUrl({ show: f });
+  };
+  const setOne = (k: keyof RowFilters, v: string) => {
+    const e = { ...extra, [k]: v } as RowFilters;
+    setExtra(e);
+    syncUrl({ extra: e });
+  };
+  const clearAll = () => {
+    setExtra(NO_FILTERS);
+    setQuery("");
+    syncUrl({ extra: NO_FILTERS, q: "" });
+  };
 
   const data = useJson<StatusCheck>(`/api/fuel/status-check?date=${date}`);
   // ข้อมูลของวันที่เลือกเท่านั้น: โหลดพังจะไม่เอาเลขของวันก่อนมาโชว์ใต้หัววันที่ใหม่
   const current =
     !data.error && data.data?.date === date ? data.data : null;
   const rows = current?.rows ?? [];
-  const counts = current?.counts;
-  const shown = rows.filter((r) => matchesStatus(r, filter, query));
-  const countOf = (f: StatusFilter) =>
-    !counts
-      ? 0
-      : f === "all"
-        ? rows.length
-        : f === "flagged"
-          ? FLAGGED.reduce((n, k) => n + counts[k], 0)
-          : counts[f];
+  // ตัวเลขบนปุ่มผลนับตามฟลีท/แพลนท์/กล่อง/ATMS/คำค้นที่เลือกอยู่
+  const base = rows.filter((r) => matchesFilters(r, extra) && matchesStatus(r, "all", query));
+  const shown = base.filter((r) => matchesStatus(r, filter, ""));
+  const countOf = (f: StatusFilter) => base.filter((r) => matchesStatus(r, f, "")).length;
+  const narrowed = Object.values(extra).some(Boolean) || query.trim() !== "";
+  const fleets = optionsOf(rows, (r) => r.fleet);
+  const plants = optionsOf(rows, (r) => r.plant);
+  const atmsCodes = optionsOf(rows, (r) => (r.atms ? `${r.atms.code}${r.atms.label ? ` ${r.atms.label}` : ""}` : null));
+  const codeOf = (label: string) => rows.find((r) => r.atms && `${r.atms.code}${r.atms.label ? ` ${r.atms.label}` : ""}` === label)?.atms?.code ?? label;
+  const boxCount = (b: RowFilters["box"]) => rows.filter((r) => matchesFilters(r, { ...NO_FILTERS, box: b })).length;
 
   return (
     <div className="mx-auto max-w-7xl space-y-4 p-4 lg:p-6">
@@ -106,8 +143,7 @@ export function StatusCheckView() {
               type="date"
               value={date}
               onChange={(e) =>
-                e.target.value &&
-                router.replace(`/fuel-status?date=${e.target.value}`)
+                e.target.value && syncUrl({ date: e.target.value })
               }
               className={field}
             />
@@ -160,7 +196,7 @@ export function StatusCheckView() {
                 key={f}
                 type="button"
                 aria-pressed={filter === f}
-                onClick={() => setFilter(f)}
+                onClick={() => setShow(f)}
                 className={`h-8 rounded-full border px-3 text-[12px] ${
                   filter === f
                     ? "border-forest bg-forest text-cream"
@@ -172,7 +208,7 @@ export function StatusCheckView() {
                   : f === "all"
                     ? "ทั้งหมด"
                     : FLAG_LABEL[f]}
-                {counts && ` ${countOf(f)}`}
+                {current && ` ${countOf(f)}`}
               </button>
             ))}
           </div>
@@ -181,10 +217,67 @@ export function StatusCheckView() {
             <input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
+              onBlur={() => syncUrl({})}
               placeholder="เช่น 71-8635, ME152"
               className={`${field} w-48`}
             />
           </label>
+        </div>
+
+        <div className="flex flex-wrap items-end gap-3" role="group" aria-label="ตัวกรองเพิ่ม">
+          <label className="text-[12px] text-muted-ink">
+            ฟลีท
+            <select value={extra.fleet} onChange={(e) => setOne("fleet", e.target.value)} className={`${field} w-40`}>
+              <option value="">ทุกฟลีท</option>
+              {extra.fleet && !fleets.some((o) => o.value === extra.fleet) && <option value={extra.fleet}>{extra.fleet}</option>}
+              {fleets.map((o) => (
+                <option key={o.value} value={o.value}>{o.value} ({o.count})</option>
+              ))}
+            </select>
+          </label>
+          <label className="text-[12px] text-muted-ink">
+            แพลนท์
+            <select value={extra.plant} onChange={(e) => setOne("plant", e.target.value)} className={`${field} w-44`}>
+              <option value="">ทุกแพลนท์</option>
+              {extra.plant && !plants.some((o) => o.value === extra.plant) && <option value={extra.plant}>{extra.plant}</option>}
+              {plants.map((o) => (
+                <option key={o.value} value={o.value}>{o.value} ({o.count})</option>
+              ))}
+            </select>
+          </label>
+          <label className="text-[12px] text-muted-ink">
+            กล่อง GPS
+            <select value={extra.box} onChange={(e) => setOne("box", e.target.value)} className={`${field} w-40`}>
+              <option value="">ทุกกล่อง</option>
+              <option value="besttech">{SOURCE_LABEL.besttech} ({boxCount("besttech")})</option>
+              <option value="terminus">{SOURCE_LABEL.terminus} ({boxCount("terminus")})</option>
+              <option value="none">ไม่มีกล่อง ({boxCount("none")})</option>
+            </select>
+          </label>
+          <label className="text-[12px] text-muted-ink">
+            สถานะ ATMS
+            <select value={extra.atms} onChange={(e) => setOne("atms", e.target.value)} className={`${field} w-48`}>
+              <option value="">ทุกสถานะ</option>
+              <option value="none">ไม่มีแถวใน ATMS ({rows.filter((r) => !r.atms).length})</option>
+              {atmsCodes.map((o) => (
+                <option key={o.value} value={codeOf(o.value)}>{o.value} ({o.count})</option>
+              ))}
+            </select>
+          </label>
+          {narrowed && (
+            <button
+              type="button"
+              onClick={clearAll}
+              className="h-9 rounded-full border border-line-input px-3 text-[12px] text-ink hover:bg-cream"
+            >
+              ล้างตัวกรอง
+            </button>
+          )}
+          {current && (
+            <p className="pb-2 text-[12px] text-muted-ink" aria-live="polite">
+              แสดง {shown.length} จาก {rows.length} คัน
+            </p>
+          )}
         </div>
 
         {data.loading ? (
@@ -275,7 +368,9 @@ export function StatusCheckView() {
               </tbody>
             </table>
             {shown.length === 0 && (
-              <p className="py-4 text-[13px] text-muted-ink">ไม่มีคันในกลุ่มนี้</p>
+              <p className="py-4 text-[13px] text-muted-ink">
+                {narrowed ? "ไม่มีคันที่ตรงกับตัวกรอง" : "ไม่มีคันในกลุ่มนี้"}
+              </p>
             )}
           </div>
         )}

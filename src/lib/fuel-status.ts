@@ -62,6 +62,31 @@ export const FLAG_TONE: Record<StatusFlag | "ok", string> = {
   ok: "bg-mint text-forest-dark",
 }
 
+/** ตัวกรองเสริมบนหน้า: ค่าว่าง = ไม่กรอง · box "none" = ไม่มีกล่อง · atms "none" = ไม่มีแถวใน ATMS */
+export type RowFilters = { fleet: string; plant: string; box: "" | Source | "none"; atms: string }
+
+export const NO_FILTERS: RowFilters = { fleet: "", plant: "", box: "", atms: "" }
+
+export function matchesFilters(row: StatusRow, f: RowFilters): boolean {
+  if (f.fleet && (row.fleet ?? "") !== f.fleet) return false
+  if (f.plant && (row.plant ?? "") !== f.plant) return false
+  if (f.box === "none" && row.gps.length > 0) return false
+  if (f.box && f.box !== "none" && !row.gps.some((b) => b.source === f.box)) return false
+  if (f.atms === "none" && row.atms) return false
+  if (f.atms && f.atms !== "none" && row.atms?.code !== f.atms) return false
+  return true
+}
+
+/** ตัวเลือกของ dropdown จากรถของวันนั้น เรียงตามจำนวนคันมากไปน้อย */
+export function optionsOf(rows: StatusRow[], pick: (r: StatusRow) => string | null): { value: string; count: number }[] {
+  const n = new Map<string, number>()
+  for (const r of rows) {
+    const v = pick(r)
+    if (v) n.set(v, (n.get(v) ?? 0) + 1)
+  }
+  return [...n].map(([value, count]) => ({ value, count })).sort((a, b) => b.count - a.count || a.value.localeCompare(b.value, "th"))
+}
+
 export function matchesStatus(row: StatusRow, filter: StatusFilter, query: string): boolean {
   const q = query.trim().toLowerCase()
   if (q && ![row.plate, row.plate_key, row.truck_code ?? ""].some((s) => s.toLowerCase().includes(q))) return false
