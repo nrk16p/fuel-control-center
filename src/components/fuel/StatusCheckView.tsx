@@ -13,6 +13,7 @@ import {
   FLAG_LABEL,
   FLAG_TONE,
   NO_FILTERS,
+  dayMark,
   matchesFilters,
   matchesStatus,
   optionsOf,
@@ -39,6 +40,7 @@ type SeriesResponse = {
 
 const FILTERS: StatusFilter[] = [
   "flagged",
+  "streak",
   ...FLAGGED,
   "no_fuel_box",
   "ok",
@@ -192,7 +194,7 @@ export function StatusCheckView() {
             <select value={filter} onChange={(e) => setShow(e.target.value as StatusFilter)} className={`${field} w-44`}>
               {FILTERS.map((f) => (
                 <option key={f} value={f}>
-                  {f === "flagged" ? "ต้องตรวจ (ทุกแบบ)" : f === "all" ? "ทั้งหมด" : FLAG_LABEL[f]}
+                  {f === "flagged" ? "ต้องตรวจ (ทุกแบบ)" : f === "streak" ? "ต้องตรวจ ติดกัน 3 วัน" : f === "all" ? "ทั้งหมด" : FLAG_LABEL[f]}
                   {current ? ` (${countOf(f)})` : ""}
                 </option>
               ))}
@@ -272,6 +274,7 @@ export function StatusCheckView() {
                 <tr>
                   <th className="py-2 pr-3 font-medium">ทะเบียน</th>
                   <th className="py-2 pr-3 font-medium">ผล</th>
+                  <th className="py-2 pr-3 font-medium" title="ผลของ 3 วันล่าสุด เก่าไปใหม่">3 วัน <span className="font-normal">(เก่า → ใหม่)</span></th>
                   <th className="py-2 pr-3 font-medium">สถานะ ATMS</th>
                   <th className="py-2 pr-3 font-medium">กล่อง GPS</th>
                   <th className="py-2 pr-3 font-medium">ฟลีท / แพลนท์</th>
@@ -309,6 +312,31 @@ export function StatusCheckView() {
                         >
                           {FLAG_LABEL[r.flag ?? "ok"]}
                         </span>
+                        {r.streak && (
+                          <span className="ml-1 inline-block whitespace-nowrap rounded-full bg-clay px-2 py-0.5 text-[12px] text-cream">
+                            ติดกัน 3 วัน
+                          </span>
+                        )}
+                      </td>
+                      <td className="py-2 pr-3">
+                        {r.history?.length ? (
+                          <span className="inline-flex gap-1" aria-label={r.history.map((m) => `${fmtDateKey(m.date)} ${dayMark(m).label}`).join(", ")}>
+                            {r.history.map((m) => {
+                              const k = dayMark(m);
+                              return (
+                                <span
+                                  key={m.date}
+                                  title={`${fmtDateKey(m.date)} ${k.label}`}
+                                  className={`inline-flex h-6 w-6 items-center justify-center rounded-full text-[12px] ${k.tone}`}
+                                >
+                                  {k.text}
+                                </span>
+                              );
+                            })}
+                          </span>
+                        ) : (
+                          <span className="text-muted-ink">–</span>
+                        )}
                       </td>
                       <td className="py-2 pr-3">
                         {r.atms ? (
@@ -339,7 +367,7 @@ export function StatusCheckView() {
                     {open === r.plate_key && (
                       <tr>
                         <td
-                          colSpan={6}
+                          colSpan={7}
                           className="border-t border-line bg-cream/50 p-3"
                         >
                           <RowDetail row={r} date={date} />

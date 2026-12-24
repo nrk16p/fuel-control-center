@@ -1,62 +1,321 @@
 {
   "date": "2026-10-05",
-  "atms": { "rows": 588, "usual": 604, "partial": false },
-  "gps": { "docs": 139, "besttech": 139, "terminus": 0 },
-  "counts": { "working_no_graph": 2, "working_bad_sensor": 2, "no_atms_status": 1, "no_fuel_box": 1, "ok": 2 },
+  "atms": {
+    "rows": 588,
+    "usual": 604,
+    "partial": false
+  },
+  "gps": {
+    "docs": 139,
+    "besttech": 139,
+    "terminus": 0
+  },
+  "counts": {
+    "working_no_graph": 2,
+    "working_bad_sensor": 2,
+    "no_atms_status": 1,
+    "no_fuel_box": 1,
+    "ok": 2
+  },
   "rows": [
     {
-      "plate_key": "71-8623", "plate": "สบ.71-8623", "truck_code": "ME147", "fleet": "Asia", "plant": "จอดอู่ลาดกระบัง",
-      "atms": { "code": "A", "label": "ทำงานปกติ", "raw": "A" },
-      "gps": [{ "source": "besttech", "status": "offline", "points": 0, "minutes": 0, "fuel_valid_share": 0, "max_gap_min": null, "first": null, "last": null, "moved_km": 0 }],
-      "moved_km": 0, "flag": "working_no_graph", "reason": "ATMS ลง A ทำงานปกติ แต่ไม่มีกราฟ: Besttech กล่องออฟไลน์"
-    },
-    {
-      "plate_key": "71-4402", "plate": "สบ.71-4402", "truck_code": "ME302", "fleet": "Scco ML", "plant": "รัชดา1",
-      "atms": { "code": "A50", "label": "ทำงาน 4 ชม.", "raw": "A50" },
-      "gps": [],
-      "moved_km": 0, "flag": "working_no_graph", "reason": "ATMS ลง A50 ทำงาน 4 ชม. แต่ไม่มีกราฟ: ไม่มีเอกสาร GPS ของวันนี้"
-    },
-    {
-      "plate_key": "71-5530", "plate": "สบ.71-5530", "truck_code": "ME210", "fleet": "Asia", "plant": "หัวหมาก",
-      "atms": { "code": "A", "label": "ทำงานปกติ", "raw": "A" },
-      "gps": [{ "source": "terminus", "status": "stuck", "points": 812, "minutes": 640, "fuel_valid_share": 0.97, "max_gap_min": 18, "first": "05:12", "last": "19:40", "moved_km": 148.2 }],
-      "moved_km": 148.2, "flag": "working_bad_sensor", "reason": "ATMS ลง A ทำงานปกติ แต่เซนเซอร์น้ำมันใช้ไม่ได้: Terminus ค่าน้ำมันค้าง"
-    },
-    {
-      "plate_key": "71-6014", "plate": "สบ.71-6014", "truck_code": "ME118", "fleet": "Asia MS", "plant": "พะเยา1",
-      "atms": { "code": "BAQ", "label": "รถซ่อมมีคิว", "raw": "BAQ" },
+      "plate_key": "71-8623",
+      "plate": "สบ.71-8623",
+      "truck_code": "ME147",
+      "fleet": "Asia",
+      "plant": "จอดอู่ลาดกระบัง",
+      "atms": {
+        "code": "A",
+        "label": "ทำงานปกติ",
+        "raw": "A"
+      },
       "gps": [
-        { "source": "besttech", "status": "no_data", "points": 0, "minutes": 0, "fuel_valid_share": 0, "max_gap_min": null, "first": null, "last": null, "moved_km": 0 },
-        { "source": "terminus", "status": "no_sensor", "points": 690, "minutes": 588, "fuel_valid_share": 0, "max_gap_min": 41, "first": "06:01", "last": "17:22", "moved_km": 96.5 }
+        {
+          "source": "besttech",
+          "status": "offline",
+          "points": 0,
+          "minutes": 0,
+          "fuel_valid_share": 0,
+          "max_gap_min": null,
+          "first": null,
+          "last": null,
+          "moved_km": 0
+        }
       ],
-      "moved_km": 96.5, "flag": "working_bad_sensor", "reason": "ATMS ลง BAQ รถซ่อมมีคิว แต่เซนเซอร์น้ำมันใช้ไม่ได้: Terminus ไม่มีเซนเซอร์น้ำมัน"
+      "moved_km": 0,
+      "flag": "working_no_graph",
+      "reason": "ATMS ลง A ทำงานปกติ แต่ไม่มีกราฟ: Besttech กล่องออฟไลน์",
+      "history": [
+        {
+          "date": "2026-10-03",
+          "flag": "working_no_graph"
+        },
+        {
+          "date": "2026-10-04",
+          "flag": "working_no_graph"
+        },
+        {
+          "date": "2026-10-05",
+          "flag": "working_no_graph"
+        }
+      ],
+      "streak": true
     },
     {
-      "plate_key": "71-7731", "plate": "สบ.71-7731", "truck_code": "ME455", "fleet": null, "plant": null,
+      "plate_key": "71-4402",
+      "plate": "สบ.71-4402",
+      "truck_code": "ME302",
+      "fleet": "Scco ML",
+      "plant": "รัชดา1",
+      "atms": {
+        "code": "A50",
+        "label": "ทำงาน 4 ชม.",
+        "raw": "A50"
+      },
+      "gps": [],
+      "moved_km": 0,
+      "flag": "working_no_graph",
+      "reason": "ATMS ลง A50 ทำงาน 4 ชม. แต่ไม่มีกราฟ: ไม่มีเอกสาร GPS ของวันนี้",
+      "history": [
+        {
+          "date": "2026-10-03",
+          "flag": "idle"
+        },
+        {
+          "date": "2026-10-04",
+          "flag": "working_no_graph"
+        },
+        {
+          "date": "2026-10-05",
+          "flag": "working_no_graph"
+        }
+      ],
+      "streak": false
+    },
+    {
+      "plate_key": "71-5530",
+      "plate": "สบ.71-5530",
+      "truck_code": "ME210",
+      "fleet": "Asia",
+      "plant": "หัวหมาก",
+      "atms": {
+        "code": "A",
+        "label": "ทำงานปกติ",
+        "raw": "A"
+      },
+      "gps": [
+        {
+          "source": "terminus",
+          "status": "stuck",
+          "points": 812,
+          "minutes": 640,
+          "fuel_valid_share": 0.97,
+          "max_gap_min": 18,
+          "first": "05:12",
+          "last": "19:40",
+          "moved_km": 148.2
+        }
+      ],
+      "moved_km": 148.2,
+      "flag": "working_bad_sensor",
+      "reason": "ATMS ลง A ทำงานปกติ แต่เซนเซอร์น้ำมันใช้ไม่ได้: Terminus ค่าน้ำมันค้าง",
+      "history": [
+        {
+          "date": "2026-10-03",
+          "flag": null
+        },
+        {
+          "date": "2026-10-04",
+          "flag": "working_bad_sensor"
+        },
+        {
+          "date": "2026-10-05",
+          "flag": "working_bad_sensor"
+        }
+      ],
+      "streak": false
+    },
+    {
+      "plate_key": "71-6014",
+      "plate": "สบ.71-6014",
+      "truck_code": "ME118",
+      "fleet": "Asia MS",
+      "plant": "พะเยา1",
+      "atms": {
+        "code": "BAQ",
+        "label": "รถซ่อมมีคิว",
+        "raw": "BAQ"
+      },
+      "gps": [
+        {
+          "source": "besttech",
+          "status": "no_data",
+          "points": 0,
+          "minutes": 0,
+          "fuel_valid_share": 0,
+          "max_gap_min": null,
+          "first": null,
+          "last": null,
+          "moved_km": 0
+        },
+        {
+          "source": "terminus",
+          "status": "no_sensor",
+          "points": 690,
+          "minutes": 588,
+          "fuel_valid_share": 0,
+          "max_gap_min": 41,
+          "first": "06:01",
+          "last": "17:22",
+          "moved_km": 96.5
+        }
+      ],
+      "moved_km": 96.5,
+      "flag": "working_bad_sensor",
+      "reason": "ATMS ลง BAQ รถซ่อมมีคิว แต่เซนเซอร์น้ำมันใช้ไม่ได้: Terminus ไม่มีเซนเซอร์น้ำมัน",
+      "history": [
+        {
+          "date": "2026-10-03",
+          "flag": "working_bad_sensor"
+        },
+        {
+          "date": "2026-10-04",
+          "flag": "working_bad_sensor"
+        },
+        {
+          "date": "2026-10-05",
+          "flag": "working_bad_sensor"
+        }
+      ],
+      "streak": true
+    },
+    {
+      "plate_key": "71-7731",
+      "plate": "สบ.71-7731",
+      "truck_code": "ME455",
+      "fleet": null,
+      "plant": null,
       "atms": null,
-      "gps": [{ "source": "besttech", "status": "ok", "points": 402, "minutes": 380, "fuel_valid_share": 0.99, "max_gap_min": 9, "first": "07:30", "last": "16:05", "moved_km": 63.1 }],
-      "moved_km": 63.1, "flag": "no_atms_status", "reason": "GPS วิ่ง 63.1 กม. แต่ ATMS ไม่มีแถวของคันนี้"
-    },
-    {
-      "plate_key": "71-2290", "plate": "71-2290", "truck_code": "ME009", "fleet": "Asia", "plant": "รัชดา2",
-      "atms": { "code": "A", "label": "ทำงานปกติ", "raw": "A" },
-      "gps": [],
-      "moved_km": 0, "flag": "no_fuel_box", "reason": "ATMS ลง A ทำงานปกติ ไม่เคยมีค่าน้ำมันใน 14 วันก่อน (ไม่มีเอกสาร GPS)"
-    },
-    {
-      "plate_key": "71-8635", "plate": "สบ.71-8635", "truck_code": "ME152", "fleet": "Asia", "plant": "รัชดา1",
-      "atms": { "code": "A", "label": "ทำงานปกติ", "raw": "A" },
       "gps": [
-        { "source": "besttech", "status": "ok", "points": 1210, "minutes": 702, "fuel_valid_share": 0.99, "max_gap_min": 6, "first": "04:55", "last": "20:10", "moved_km": 182.4 },
-        { "source": "terminus", "status": "ok", "points": 690, "minutes": 650, "fuel_valid_share": 0.98, "max_gap_min": 11, "first": "05:01", "last": "19:58", "moved_km": 180.9 }
+        {
+          "source": "besttech",
+          "status": "ok",
+          "points": 402,
+          "minutes": 380,
+          "fuel_valid_share": 0.99,
+          "max_gap_min": 9,
+          "first": "07:30",
+          "last": "16:05",
+          "moved_km": 63.1
+        }
       ],
-      "moved_km": 182.4, "flag": null, "reason": "ATMS ลง A ทำงานปกติ กราฟปกติ"
+      "moved_km": 63.1,
+      "flag": "no_atms_status",
+      "reason": "GPS วิ่ง 63.1 กม. แต่ ATMS ไม่มีแถวของคันนี้",
+      "history": [
+        {
+          "date": "2026-10-03",
+          "flag": "idle"
+        },
+        {
+          "date": "2026-10-04",
+          "flag": "idle"
+        },
+        {
+          "date": "2026-10-05",
+          "flag": "no_atms_status"
+        }
+      ],
+      "streak": false
     },
     {
-      "plate_key": "71-3307", "plate": "สบ.71-3307", "truck_code": "ME077", "fleet": "Asia", "plant": "หัวหมาก",
-      "atms": { "code": "AX", "label": "ระหว่างเดินทาง", "raw": "AX" },
-      "gps": [{ "source": "terminus", "status": "ok", "points": 520, "minutes": 470, "fuel_valid_share": 0.95, "max_gap_min": 14, "first": "06:20", "last": "15:45", "moved_km": 88 }],
-      "moved_km": 88, "flag": null, "reason": "ATMS ลง AX ระหว่างเดินทาง กราฟปกติ"
+      "plate_key": "71-2290",
+      "plate": "71-2290",
+      "truck_code": "ME009",
+      "fleet": "Asia",
+      "plant": "รัชดา2",
+      "atms": {
+        "code": "A",
+        "label": "ทำงานปกติ",
+        "raw": "A"
+      },
+      "gps": [],
+      "moved_km": 0,
+      "flag": "no_fuel_box",
+      "reason": "ATMS ลง A ทำงานปกติ ไม่เคยมีค่าน้ำมันใน 14 วันก่อน (ไม่มีเอกสาร GPS)",
+      "history": null,
+      "streak": false
+    },
+    {
+      "plate_key": "71-8635",
+      "plate": "สบ.71-8635",
+      "truck_code": "ME152",
+      "fleet": "Asia",
+      "plant": "รัชดา1",
+      "atms": {
+        "code": "A",
+        "label": "ทำงานปกติ",
+        "raw": "A"
+      },
+      "gps": [
+        {
+          "source": "besttech",
+          "status": "ok",
+          "points": 1210,
+          "minutes": 702,
+          "fuel_valid_share": 0.99,
+          "max_gap_min": 6,
+          "first": "04:55",
+          "last": "20:10",
+          "moved_km": 182.4
+        },
+        {
+          "source": "terminus",
+          "status": "ok",
+          "points": 690,
+          "minutes": 650,
+          "fuel_valid_share": 0.98,
+          "max_gap_min": 11,
+          "first": "05:01",
+          "last": "19:58",
+          "moved_km": 180.9
+        }
+      ],
+      "moved_km": 182.4,
+      "flag": null,
+      "reason": "ATMS ลง A ทำงานปกติ กราฟปกติ",
+      "history": null,
+      "streak": false
+    },
+    {
+      "plate_key": "71-3307",
+      "plate": "สบ.71-3307",
+      "truck_code": "ME077",
+      "fleet": "Asia",
+      "plant": "หัวหมาก",
+      "atms": {
+        "code": "AX",
+        "label": "ระหว่างเดินทาง",
+        "raw": "AX"
+      },
+      "gps": [
+        {
+          "source": "terminus",
+          "status": "ok",
+          "points": 520,
+          "minutes": 470,
+          "fuel_valid_share": 0.95,
+          "max_gap_min": 14,
+          "first": "06:20",
+          "last": "15:45",
+          "moved_km": 88
+        }
+      ],
+      "moved_km": 88,
+      "flag": null,
+      "reason": "ATMS ลง AX ระหว่างเดินทาง กราฟปกติ",
+      "history": null,
+      "streak": false
     }
   ]
 }

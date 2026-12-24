@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 
-import { NO_FILTERS, matchesFilters, optionsOf } from "./fuel-status.ts"
+import { NO_FILTERS, dayMark, matchesFilters, matchesStatus, optionsOf } from "./fuel-status.ts"
 
 const row = (o) => ({
   plate_key: "70-1", plate: "70-1", truck_code: null, fleet: "A", plant: "P1",
@@ -28,4 +28,14 @@ test("fleet, plant, box and ATMS filters", () => {
 test("options are counted and sorted by count", () => {
   const rows = [row({ fleet: "A" }), row({ fleet: "B" }), row({ fleet: "B" }), row({ fleet: null })]
   assert.deepEqual(optionsOf(rows, (r) => r.fleet), [{ value: "B", count: 2 }, { value: "A", count: 1 }])
+})
+
+test("streak filter and day marks", () => {
+  const row = { plate_key: "71-0001", plate: "สบ.71-0001", truck_code: null, flag: "working_no_graph", streak: true }
+  assert.equal(matchesStatus(row, "streak", ""), true)
+  assert.equal(matchesStatus({ ...row, streak: false }, "streak", ""), false)
+  assert.equal(matchesStatus({ ...row, streak: undefined }, "streak", ""), false)
+  assert.equal(dayMark({ date: "2026-12-20", flag: "idle" }).text, "–")
+  assert.equal(dayMark({ date: "2026-12-20", flag: null }).text, "✓")
+  assert.equal(dayMark({ date: "2026-12-20", flag: "working_bad_sensor" }).label, "ลงวิ่งงาน เซนเซอร์เสีย")
 })

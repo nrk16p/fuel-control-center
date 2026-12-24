@@ -30,7 +30,14 @@ export type StatusRow = {
   /** null = ปกติ */
   flag: StatusFlag | null
   reason: string
+  /** เฉพาะคันที่ต้องตรวจ: ป้าย 3 วันล่าสุด เก่าไปใหม่ (วันสุดท้าย = วันที่เลือก) · BE เก่ายังไม่ส่งช่องนี้ */
+  history?: DayMark[] | null
+  /** ต้องตรวจครบทั้ง 3 วัน */
+  streak?: boolean
 }
+
+/** idle = วันนั้นไม่ได้วิ่ง · null = ปกติ */
+export type DayMark = { date: string; flag: StatusFlag | null | "idle" }
 
 export type StatusCheck = {
   date: string
@@ -41,7 +48,7 @@ export type StatusCheck = {
   rows: StatusRow[]
 }
 
-export type StatusFilter = StatusFlag | "ok" | "flagged" | "all"
+export type StatusFilter = StatusFlag | "ok" | "flagged" | "streak" | "all"
 
 /** ป้ายสามข้อที่ทีมต้องตรวจ (no_fuel_box ไม่นับ — รถไม่ได้ติดเซนเซอร์น้ำมัน) */
 export const FLAGGED: StatusFlag[] = ["working_no_graph", "working_bad_sensor", "no_atms_status"]
@@ -92,6 +99,14 @@ export function matchesStatus(row: StatusRow, filter: StatusFilter, query: strin
   if (q && ![row.plate, row.plate_key, row.truck_code ?? ""].some((s) => s.toLowerCase().includes(q))) return false
   if (filter === "all") return true
   if (filter === "flagged") return !!row.flag && FLAGGED.includes(row.flag)
+  if (filter === "streak") return !!row.streak
   if (filter === "ok") return row.flag === null
   return row.flag === filter
+}
+
+/** ป้ายรายวันแบบสั้นในช่อง 3 วัน */
+export function dayMark(m: DayMark): { text: string; tone: string; label: string } {
+  if (m.flag === "idle") return { text: "–", tone: "text-muted-ink", label: "ไม่ได้วิ่ง" }
+  if (m.flag === null) return { text: "✓", tone: "bg-mint text-forest-dark", label: "ปกติ" }
+  return { text: m.flag === "no_fuel_box" ? "·" : "✗", tone: FLAG_TONE[m.flag], label: FLAG_LABEL[m.flag] }
 }
